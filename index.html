@@ -2042,7 +2042,7 @@ function buildYard() {
 // ---- light and the picture: a torch with real shadows and a lens pattern, light bouncing off what it hits,
 // moonlight and lightning through the boarded windows, a visible beam in the dusty air, floating motes,
 // eyes that adjust to the dark, and a filmic finish ----
-const R = { q: 1, scale: 1, t: 0, frame: 0, flash: 0, fear: 0, torchK: 1, amb: 1, moonDirty: 2, cullOff: 0 };
+const R = { q: 1, scale: 1, t: 0, vt: 0, frame: 0, flash: 0, fear: 0, torchK: 1, amb: 1, moonDirty: 2, cullOff: 0 };
 const FS_VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
 function fsPass(frag, uniforms) { const m = new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false }); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; const s = new THREE.Scene(); s.add(q); return { m, s, u: uniforms }; }
 function rtgt(w, h, o = {}) { return new THREE.WebGLRenderTarget(w, h, Object.assign({ type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }, o)); }
@@ -2164,7 +2164,7 @@ function updateLights(dt, P) {
   // the torch lags behind where you look, and sways with your breathing and your steps
   cam.updateMatrixWorld(); const right = _v.set(1, 0, 0).applyQuaternion(cam.quaternion).clone(), up = _tmp.a.set(0, 1, 0).applyQuaternion(cam.quaternion), fwd = _tmp.b.set(0, 0, -1).applyQuaternion(cam.quaternion);
   R.tdir = R.tdir || fwd.clone(); R.tdir.lerp(fwd, 1 - Math.exp(-dt * 9)).normalize();
-  const sway = _tmp.c.set(Math.sin(R.t * 1.3) * .012 + Math.sin(R.t * 2.9) * .005, Math.sin(R.t * 1.7) * .01, 0).applyQuaternion(cam.quaternion);
+  const sway = _tmp.c.set(Math.sin(R.vt * 1.3) * .012 + Math.sin(R.vt * 2.9) * .005, Math.sin(R.vt * 1.7) * .01, 0).applyQuaternion(cam.quaternion);
   // it shines from the glass of the torch in your hand, wherever that hand is, and never from inside a wall you are close to
   const HL = R.held;   // the torch as somebody else carries it: you, in his footage
   if (HL) { T.position.copy(HL.p); R.tdir.copy(HL.d); T.target.position.copy(HL.p).addScaledVector(HL.d, 4); } else if (!P.hidden) { const o = typeof G !== 'undefined' && G.tip ? G.tip : [.17, -.2, .12], d = Math.hypot(...o), dx = right.x * o[0] + up.x * o[1] + fwd.x * o[2], dy = right.y * o[0] + up.y * o[1] + fwd.y * o[2], dz = right.z * o[0] + up.z * o[1] + fwd.z * o[2], w = phRay(cam.position.x, cam.position.y, cam.position.z, dx / d, dy / d, dz / d, d + .1, F_SOLID | F_SIGHT), kw = w ? Math.max(.05, w.t - .1) / d : 1; let k = kw;
@@ -2188,16 +2188,16 @@ function updateLights(dt, P) {
   if (HL && HL.fill) { R.bounce.position.set(...HL.fp); R.bounce.color.setRGB(1, .88, .74); R.bounce.intensity = HL.fill; }
   // candles: the two nearest lit flames in sight get a small warm light that never holds still
   if (R.candles && R.candles.length) { const c = R.candles.concat(R.glows || []).filter(l => l.on && W.byId[l.room].g.visible).sort((a, b) => ((a.x - cam.position.x) ** 2 + (a.z - cam.position.z) ** 2 + (a.y - cam.position.y) ** 2 * 4) - ((b.x - cam.position.x) ** 2 + (b.z - cam.position.z) ** 2 + (b.y - cam.position.y) ** 2 * 4));
-    R.cand.forEach((L, i) => { const l = c[i]; if (!l) { L.intensity = 0; return; } L.position.set(l.x, l.y + (l.col ? .2 : .05), l.z); if (l.col) { L.color.copy(l.col); L.intensity = l.k; return; } L.color.setHex(0xffa860); L.intensity = (l.k || 1) * (1.1 + .25 * Math.sin(R.t * 13 + i * 3) + .15 * Math.sin(R.t * 23.7 + i) + (Math.random() - .5) * .2); }); }
+    R.cand.forEach((L, i) => { const l = c[i]; if (!l) { L.intensity = 0; return; } L.position.set(l.x, l.y + (l.col ? .2 : .05), l.z); if (l.col) { L.color.copy(l.col); L.intensity = l.k; return; } L.color.setHex(0xffa860); L.intensity = (l.k || 1) * (1.1 + .25 * Math.sin(R.vt * 13 + i * 3) + .15 * Math.sin(R.vt * 23.7 + i) + (Math.random() - .5) * .2); }); }
   // the storm; and how much night comes in depends on where you are (none in the cellar)
   R.moon.intensity = 1.1 + R.flash * 45; W.sky.color.setRGB(.014 + R.flash * 2.2, .016 + R.flash * 2.4, .022 + R.flash * 2.8);
   R.hemi.intensity = (.052 + R.flash * .25) * R.amb;
 }
 function render(dt, P) {
-  const r = R.r, cam = R.cam, U = R.volP.u, T = R.torch; R.t += dt; R.frame++;
+  const r = R.r, cam = R.cam, U = R.volP.u, T = R.torch; R.vt += dt; R.frame++;
   updateLights(dt, P); footFlush(r);
   if (R.cullOff || R.moon.shadow.needsUpdate) { for (const rm of W.rooms) rm.g.visible = true; for (const d of H.doors) if (d.g) d.g.visible = true; } else cullRooms(cam);
-  if (R.dust) { const du = R.dust.material.uniforms; du.time.value = R.t; du.stir.value.set(cam.position.x, cam.position.y - .5, cam.position.z, Math.min(1, P.speed / 1.5)); du.cam.value.copy(cam.position); du.floorY.value = (P.feet ?? cam.position.y - 1.6) - .2; }
+  if (R.dust) { const du = R.dust.material.uniforms; du.time.value = R.vt; du.stir.value.set(cam.position.x, cam.position.y - .5, cam.position.z, Math.min(1, P.speed / 1.5)); du.cam.value.copy(cam.position); du.floorY.value = (P.feet ?? cam.position.y - 1.6) - .2; }
   // scene to the multisampled HDR target
   r.setRenderTarget(R.main); r.setClearColor(0x000000, 1); r.clear(); r.render(R.scene, cam);
   // the light in the air
@@ -2207,7 +2207,7 @@ function render(dt, P) {
   const T2 = R.torch2; U.s2On.value = T2.intensity > .01 ? 1 : 0; U.steps.value = U.s2On.value ? 22 : 30;
   if (U.s2On.value) { U.s2Pos.value.copy(T2.position); U.s2Dir.value.copy(T2.target.position).sub(T2.position).normalize(); U.s2CosO.value = Math.cos(T2.angle); U.s2CosI.value = Math.cos(T2.angle * (1 - T2.penumbra)); U.s2Col.value.set(T2.color.r, T2.color.g, T2.color.b).multiplyScalar(T2.intensity); U.s2Mat.value.copy(T2.shadow.matrix); U.s2Sh.value = T2.shadow.map ? T2.shadow.map.depthTexture : U.sSh.value; } else { U.s2Col.value.set(0, 0, 0); U.s2Sh.value = U.sSh.value; }
   const M = R.moon; U.mDir.value.copy(M.position).sub(M.target.position).normalize(); U.mCol.value.set(M.color.r, M.color.g, M.color.b).multiplyScalar(M.intensity * .9); U.mMat.value.copy(M.shadow.matrix); U.mSh.value = M.shadow.map ? M.shadow.map.depthTexture : null;
-  U.time.value = R.t; U.frame.value = R.frame % 64;
+  U.time.value = R.vt; U.frame.value = R.frame % 64;
   if (U.sSh.value && U.mSh.value) {
     r.setRenderTarget(R.vol); r.render(R.volP.s, R.ortho);
     const B = R.blurP.u; B.t.value = R.vol.texture; B.dir.value.set(1.5 / R.vol.width, 0); r.setRenderTarget(R.volB); r.render(R.blurP.s, R.ortho);
@@ -2221,7 +2221,7 @@ function render(dt, P) {
   R.lumP.u.t.value = R.main.texture; r.setRenderTarget(R.lum64); r.render(R.lumP.s, R.ortho);
   const A = R.adaptP.u; A.t.value = R.lum64.texture; A.prev.value = R.lumA.texture; A.k.value = Math.min(.5, dt * 1.6); r.setRenderTarget(R.lumB); r.render(R.adaptP.s, R.ortho); [R.lumA, R.lumB] = [R.lumB, R.lumA];
   // the finish, to the screen
-  const C = R.compP.u; C.tScene.value = R.main.texture; C.tVol.value = R.volH.texture; C.tBloom.value = R.bA.texture; C.tLum.value = R.lumA.texture; C.time.value = R.t; C.fear.value = R.fear; C.flash.value = R.flash;
+  const C = R.compP.u; C.tScene.value = R.main.texture; C.tVol.value = R.volH.texture; C.tBloom.value = R.bA.texture; C.tLum.value = R.lumA.texture; C.time.value = R.vt; C.fear.value = R.fear; C.flash.value = R.flash;
   r.setRenderTarget(null); r.render(R.compP.s, R.ortho);
 }
 
@@ -2935,7 +2935,7 @@ function listenerTick(e, dt) {
   gait(e, dt, { reach, lean: reach ? .3 : .05, pose: r => { r.to('neck', .06 - reach * .3, ht * .4, tilt * .35, 60); r.to('head', .02 + (listen ? -.12 : 0) - reach * .15, ht * .6, tilt, listen ? 34 : 70); r.to('jaw', reach ? .42 : e.state === 'recoil' && e.wait > 1.8 ? .5 : .02 + Math.max(0, S_(e, .03, 2)), 0, 0, 120); } });
   syncRig(e); e.hum && e.hum(dt);
 }
-function listenerGrab(e) { e.state = 'recoil'; e.wait = 3; e.sp = 0; faceTo(e, Math.atan2(P.x - e.x, P.z - e.z), 1, 99); sndShriek(e, .8); P.lock = .9; P.lean = .15; hurt(1, 'listener'); shovePlayer(P.x - e.x, P.z - e.z, 3.4); R.fear = 1; scareFlash(.5); if (typeof onEvent === 'function') onEvent('grabbed', e); setTimeout(() => P.lean = 0, 900); }
+function listenerGrab(e) { if (untouchable()) return; e.state = 'recoil'; e.wait = 3; e.sp = 0; faceTo(e, Math.atan2(P.x - e.x, P.z - e.z), 1, 99); sndShriek(e, .8); P.lock = .9; P.lean = .15; hurt(1, 'listener'); shovePlayer(P.x - e.x, P.z - e.z, 3.4); R.fear = 1; scareFlash(.5); if (typeof onEvent === 'function') onEvent('grabbed', e); later(() => P.lean = 0, 900); }
 // ---- the Dark-walker: Thomas. Where your light is, he is still. Where it isn't, he is closer ----
 function childTick(e, dt) {
   const rg = e.rig; e.t += dt; if (e.stagger > 0) e.stagger -= dt;
@@ -2963,7 +2963,7 @@ function vanish(e, back) { e.state = 'gone'; e.back = R.t + back; e.rig.root.vis
 function childReturn(e) { for (let t = 0; t < 30; t++) { const rm = e.zone[Math.floor(Math.random() * e.zone.length)], p = navRandomIn(rm); if (!p) continue; const d = Math.hypot(p[0] - P.x, p[2] - P.z);
     if (d < 7 || d > 16 || Math.abs(p[1] - P.feet) > 1) continue; if (litAt(p[0], p[1] + .8, p[2]) > .02 || !navSame(p[0], p[1], p[2], P.x, P.feet, P.z)) continue; const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw); if (((p[0] - P.x) * fx + (p[2] - P.z) * fz) / d > .4) continue;
     place(e, p[0], p[1], p[2], Math.atan2(P.x - p[0], P.z - p[2])); e.state = 'hunt'; e.litT = 0; e.mt = 1; e.burst = 0; childPose(e); return; } e.back = R.t + 5; }
-function childAttack(e) { place(e, P.x, P.feet + .5, P.z); e.state = 'attack'; P.lock = 1.1; childCling(e, .1); sndShriek(e, 1); scareFlash(1); R.fear = 1; P.shake = 1; hurt(1, 'child'); if (typeof onEvent === 'function') onEvent('grabbed', e); setTimeout(() => vanish(e, 70 + Math.random() * 40), 750); }
+function childAttack(e) { if (untouchable()) return; place(e, P.x, P.feet + .5, P.z); e.state = 'attack'; P.lock = 1.1; childCling(e, .1); sndShriek(e, 1); scareFlash(1); R.fear = 1; P.shake = 1; hurt(1, 'child'); if (typeof onEvent === 'function') onEvent('grabbed', e); later(() => vanish(e, 70 + Math.random() * 40), 750); }
 // ---- the Taker: Elias Wren. He sees. He is slower than you are when you run, and you can't run for long ----
 function takerTick(e, dt) {
   const rg = e.rig; e.t += dt; if (e.stagger > 0) e.stagger -= dt; if (e.script) { e.script(e, dt); syncRig(e); return; }
@@ -2992,7 +2992,7 @@ function takerPose(e, dt, sees = false, dP = 99) {
   gait(e, dt, { reach: e.rc, hunt, pose: (r, U) => { const B = U.bend; r.to('neck', .2 - B * .4 - hunt * .3, ht * .45, lerp(.16, .02, hunt), 50); r.to('head', lerp(.22, -.12, hunt) - B * .35, ht * .6, lerp(.42, .08 + S_(e, .1, 1.1), hunt), 60); r.to('jaw', hunt * .18 + e.rc * .4, 0, 0, 60); } });
 }
 // caught: it takes hold, and brings its face down to yours
-function takerKill(e) { e.kt = 0; e.sp = 0; e.script = (e2, dt) => { e2.kt += dt; const k = Math.min(1, e2.kt / .5), d = Math.hypot(P.x - e2.x, P.z - e2.z); faceTo(e2, Math.atan2(P.x - e2.x, P.z - e2.z), dt, 9); if (d > .8) moveBody(e2, (P.x - e2.x) / d * Math.min(d - .8, 1.5 * dt), (P.z - e2.z) / d * Math.min(d - .8, 1.5 * dt), dt); else bodyGround(e2, dt);
+function takerKill(e) { if (untouchable()) return; e.kt = 0; e.sp = 0; e.script = (e2, dt) => { e2.kt += dt; const k = Math.min(1, e2.kt / .5), d = Math.hypot(P.x - e2.x, P.z - e2.z); faceTo(e2, Math.atan2(P.x - e2.x, P.z - e2.z), dt, 9); if (d > .8) moveBody(e2, (P.x - e2.x) / d * Math.min(d - .8, 1.5 * dt), (P.z - e2.z) / d * Math.min(d - .8, 1.5 * dt), dt); else bodyGround(e2, dt);
     gait(e2, dt, { reach: 1, hunt: 1, crouch: .1 * k, pose: r => { r.to('armL', -1.35, 0, .28 - k * .1, 90); r.to('armR', -1.3, 0, -.28 + k * .1, 90); r.to('foreL', -.5 * k - .2, 0, 0, 70); r.to('foreR', -.55 * k - .2, 0, 0, 70); r.to('neck', .2 * k); r.to('head', .1 + S_(e2, .05, 13), S_(e2, .05, 17), .3 - k * .25, 120); r.to('jaw', .15 + .75 * smooth(.6, 1.8, e2.kt), 0, 0, 40); } }); };
   sndShriek(e, 1.2); P.lock = 99; P.dying = { e, t: 0 }; R.fear = 1; if (typeof onEvent === 'function') onEvent('caught', e); }
 function deathCam(dt) { const d = P.dying; if (!d) return; d.t += dt; const e = d.e, cam = R.cam, k = Math.min(1, d.t / 1.4); if (!e.rig) { if (d.t > 2.2 && !d.done) d.done = true; return; }
@@ -3018,7 +3018,7 @@ function patchTick(pt, dt) {
   pt.t += dt; const near = pt.room.g.visible; if (!near) return;
   pt.faces.forEach(([fx, fy], i) => { const k = pt.state === 'burst' ? .09 : .035 + .025 * Math.sin(pt.t * .7 + i * 2.1); pt.B.c.value[i].set(fx + Math.sin(pt.t * .23 + i) * .08, fy + Math.cos(pt.t * .19 + i) * .06, k * (.6 + .4 * Math.sin(pt.t * 1.3 + i * 4)), 0); });
   const wx = pt.ax === 'z' ? clamp(P.x, pt.cx - pt.w / 2, pt.cx + pt.w / 2) : pt.spec.x, wz = pt.ax === 'z' ? pt.spec.z : clamp(P.z, pt.cz - pt.w / 2, pt.cz + pt.w / 2), d = Math.hypot(P.x - wx, P.z - wz);
-  if (pt.state === 'idle' && pt.armed && d < (pt.reach || 1.15) && Math.abs(P.feet - pt.room.y) < 1 && !P.hidden && R.t > (pt.cool || 0)) wallGrab(pt, wx, wz);
+  if (pt.state === 'idle' && pt.armed && d < (pt.reach || 1.15) && Math.abs(P.feet - pt.room.y) < 1 && !P.hidden && R.t > (pt.cool || 0) && !untouchable()) wallGrab(pt, wx, wz);
   if (pt.moan !== undefined && (pt.moanT = (pt.moanT || 0) - dt) <= 0 && d < 8) { pt.moanT = 6 + Math.random() * 8; sndMoan(pt, d); }
   for (const a of pt.arms) armTick(pt, a, dt);
 }
@@ -3032,12 +3032,12 @@ function armTick(pt, a, dt) { a.k = Math.min(1, a.k + dt * 4); const rg = a.rig,
   const out = .25 + .45 * k; rg.root.position.x += 0; rg.mesh.position.z = out - .2; if (pt.state === 'gone') { a.k -= dt * 6; rg.mesh.position.z = Math.max(-1, rg.mesh.position.z - dt * 3); } }
 function struggle() { const pt = P.grabbed; if (!pt) return; pt.got++; P.shake = .5; sndStrain(); if (pt.got >= pt.need) freeFromWall(pt, false); }
 function freeFromWall(pt, hurtIt) { pt.state = 'gone'; P.grabbed = null; P.lock = .4; if (hurtIt) hurt(1, 'wall'); shovePlayer(pt.ax === 'z' ? 0 : pt.inward, pt.ax === 'z' ? pt.inward : 0, 3.2); sndWallBack(pt);
-  setTimeout(() => { pt.arms.forEach(a => R.scene.remove(a.rig.root)); pt.arms.length = 0; pt.state = 'idle'; }, 600); if (typeof onEvent === 'function') onEvent('wallfree', pt); }
-function grabTick(dt) { const pt = P.grabbed; if (!pt) return; pt.timer -= dt; const tx = pt.ax === 'z' ? P.x : pt.spec.x + pt.inward * .35, tz = pt.ax === 'z' ? pt.spec.z + pt.inward * .35 : P.z; phMove(P, (tx - P.x) * Math.min(1, dt * 3), (tz - P.z) * Math.min(1, dt * 3), .28, P.feet + .38, P.feet + 1.75); if (pt.timer <= 0 && !pt.held) freeFromWall(pt, true); }
+  later(() => { pt.arms.forEach(a => R.scene.remove(a.rig.root)); pt.arms.length = 0; pt.state = 'idle'; }, 600); if (typeof onEvent === 'function') onEvent('wallfree', pt); }
+function grabTick(dt) { const pt = P.grabbed; if (!pt) return; if (!inScene()) pt.timer -= dt; const tx = pt.ax === 'z' ? P.x : pt.spec.x + pt.inward * .35, tz = pt.ax === 'z' ? pt.spec.z + pt.inward * .35 : P.z; phMove(P, (tx - P.x) * Math.min(1, dt * 3), (tz - P.z) * Math.min(1, dt * 3), .28, P.feet + .38, P.feet + 1.75); if (pt.timer <= 0 && !pt.held) freeFromWall(pt, true); }
 // a quick red flash over the picture when something gets you
 function scareFlash(k) { const v = document.getElementById('vign'); v.style.transition = 'none'; v.style.opacity = k; requestAnimationFrame(() => { v.style.transition = 'opacity 1.2s'; v.style.opacity = 0; }); }
 function entTick(dt) {
-  for (const e of ENT.list) { if (!e.alive && e.state !== 'gone' && e.state !== 'ko') continue; if (e.kind === 'listener') listenerTick(e, dt); else if (e.kind === 'child') childTick(e, dt); else if (e.kind === 'taker') takerTick(e, dt); else if (e.kind === 'double') doubleTick(e, dt); }
+  sceneTick(dt); for (const e of ENT.list) { if (!e.alive && e.state !== 'gone' && e.state !== 'ko' || !mayAct(e)) continue; if (e.kind === 'listener') listenerTick(e, dt); else if (e.kind === 'child') childTick(e, dt); else if (e.kind === 'taker') takerTick(e, dt); else if (e.kind === 'double') doubleTick(e, dt); }
   for (const pt of ENT.patches) patchTick(pt, dt); grabTick(dt); deathCam(dt);
 }
 
@@ -3207,7 +3207,7 @@ function nearSpot(x, y, z) { const L = navLv(Math.max(CY, Math.min(FY + 1, y)) +
 function shovePlayer(dx, dz, v) { const l = Math.hypot(dx, dz) || 1; P.shX = dx / l * v; P.shZ = dz / l * v; }
 function shoveTick(dt) { phMove(P, P.shX * dt, P.shZ * dt, .28, P.feet + .38, P.feet + 1.75); const k = Math.exp(-dt * 5.5); P.shX *= k; P.shZ *= k; if (Math.hypot(P.shX, P.shZ) < .08) P.shX = P.shZ = 0; }
 function landed(v) { P.land = Math.min(.35, v * .045); if (typeof sndThud === 'function') sndThud(Math.min(1, v / 8)); noise(P.x, P.feet, P.z, 10, 'thud'); if (v > 7.5) hurt(1, 'fall'); }
-function hurt(n, why) { P.hp -= n; P.hurt = 6; bloodYou(n); R.fear = Math.min(1, R.fear + .6); if (typeof onHurt === 'function') onHurt(n, why); }
+function hurt(n, why) { if (untouchable()) return; P.hp -= n; P.hurt = 6; bloodYou(n); R.fear = Math.min(1, R.fear + .6); if (typeof onHurt === 'function') onHurt(n, why); }
 // the eye follows the body smoothly (stairs don't jolt), bobs with the stride, dips when you land
 function camPose(dt) {
   const tgt = P.feet + 1.62 - P.land; P.eyeY = P.eyeY === undefined ? tgt : P.eyeY + (tgt - P.eyeY) * (1 - Math.exp(-dt * (Math.abs(tgt - P.eyeY) > .6 ? 30 : 12))); P.land *= Math.exp(-dt * 6);
@@ -3265,8 +3265,8 @@ function interactTick(dt) {
 }
 function useDoor(d) {
   // a bolt: only ever on one side
-  if (d.lock === 'bolt') { if (P.x > d.at) { d.lock = null; sndUnlock(); toast('You draw back the bolt'); setTimeout(() => { setDoor(d, 1); sndDoor(d, true); }, 600); } else { sndRattle(d); toast('Bolted on the other side'); noise(P.x, P.feet, P.z, 4, 'rattle'); } return; }
-  if (d.lock) { if (INV.keys.has(d.lock)) { INV.keys.delete(d.lock); d.lock = null; sndUnlock(); toast('Unlocked'); if (d.lockMesh) d.lockMesh.forEach(m => m.visible = false); setTimeout(() => { setDoor(d, 1); sndDoor(d, true); }, 600); if (typeof onEvent === 'function') onEvent('unlock', d); return; }
+  if (d.lock === 'bolt') { if (P.x > d.at) { d.lock = null; sndUnlock(); toast('You draw back the bolt'); later(() => { setDoor(d, 1); sndDoor(d, true); }, 600); } else { sndRattle(d); toast('Bolted on the other side'); noise(P.x, P.feet, P.z, 4, 'rattle'); } return; }
+  if (d.lock) { if (INV.keys.has(d.lock)) { INV.keys.delete(d.lock); d.lock = null; sndUnlock(); toast('Unlocked'); if (d.lockMesh) d.lockMesh.forEach(m => m.visible = false); later(() => { setDoor(d, 1); sndDoor(d, true); }, 600); if (typeof onEvent === 'function') onEvent('unlock', d); return; }
     sndRattle(d); toast(d.lock === 'stuck' ? "It won't budge" : d.lock === 'held' ? 'Something is holding it shut' : d.lock === 'wren' ? 'Locked. A tiny keyhole, under the bird' : d.kind === 'gate' ? 'Chained and padlocked' : 'Locked'); noise(P.x, P.feet, P.z, 4, 'rattle'); if (typeof onEvent === 'function') onEvent('locked', d); return; }
   const opening = d.open < .5; setDoor(d, opening ? 1 : 0); sndDoor(d, opening); noise(P.x, P.feet, P.z, 4.5, 'door'); if (typeof onEvent === 'function') onEvent(opening ? 'open' : 'close', d);
 }
@@ -3306,7 +3306,7 @@ function battTick(dt) {
   if (P.torchOn && !P.hidden) P.batt = Math.max(0, P.batt - dt / (60 * 14));
   if (P.batt < .12 && P.torchOn && Math.random() < dt * (1 - P.batt / .12) * 3) P.flickA = .4 + Math.random() * .6;
   if (P.flickA > 0) { P.flickA -= dt * 3; P.flick = Math.random() < .5 ? .1 : .7; } else if (!S.flicker) P.flick = 1;
-  if (P.batt <= 0 && P.torchOn) { P.torchOn = false; sndClick(); if (INV.batt > 0 && !IA.swapping) { IA.swapping = true; toast('Changing the batteries…'); sndBattery(); setTimeout(() => { INV.batt--; P.batt = 1; P.torchOn = true; IA.swapping = false; sndClick(); }, 2600); } else toast('The torch is dead'); }
+  if (P.batt <= 0 && P.torchOn) { P.torchOn = false; sndClick(); if (INV.batt > 0 && !IA.swapping) { IA.swapping = true; toast('Changing the batteries…'); sndBattery(); later(() => { INV.batt--; P.batt = 1; P.torchOn = true; IA.swapping = false; sndClick(); }, 2600); } else toast('The torch is dead'); }
 }
 function toggleTorch() { if (P.hidden) return; if (P.batt <= 0) { toast(INV.batt ? 'Changing the batteries…' : 'The torch is dead'); return; } P.torchOn = !P.torchOn; sndClick(); }
 
@@ -3545,7 +3545,7 @@ function audioFrame(dt) {
   if (!AU.on) return; let dW = 99; for (const w of H.lights) if (w.kind === 'win') dW = Math.min(dW, Math.hypot(P.x - w.x, (P.feet + 1.5 - w.y) * 1.5, P.z - w.z)); const near = Math.max(0, 1 - dW / 9) * (P.feet < -1 ? .15 : 1);
   const k = 1 - Math.exp(-dt * 2); AU.rain.g.gain.value += (.05 + near * .22 - AU.rain.g.gain.value) * k; AU.rain.fl.frequency.value += (1400 + near * 2400 - AU.rain.fl.frequency.value) * k;
   AU.rainLo.g.gain.value += (.08 + near * .08 - AU.rainLo.g.gain.value) * k;
-  AU.wind.g.gain.value = .05 + .04 * Math.sin(R.t * .23) + .03 * Math.sin(R.t * .61); AU.wind.fl.frequency.value = 280 + 120 * Math.sin(R.t * .17);
+  AU.wind.g.gain.value = .05 + .04 * Math.sin(R.vt * .23) + .03 * Math.sin(R.vt * .61); AU.wind.fl.frequency.value = 280 + 120 * Math.sin(R.vt * .17);
   if ((AU.nextCreak -= dt) <= 0) { AU.nextCreak = 12 + Math.random() * 25; creak(.6 + Math.random() * 1.2, .08 + Math.random() * .06, Math.random() * 1.6 - .8); }
 }
 
@@ -3642,7 +3642,7 @@ function voNext() {
   else setTimeout(() => { if (VO.busy) voNext(); }, (dur * 1000 + 280) * (S.fast || 1));
 }
 VO.stop = () => { VO.q.length = 0; if (VO.src) { try { VO.src.onended = null; VO.src.stop(); } catch (e) { } } VO.busy = false; VO.src = null; UI.subQ.length = 0; showSub(); VO.waiters.splice(0).forEach(f => f()); };
-function voDone() { return new Promise(r => { if (!VO.busy && !VO.q.length) r(); else VO.waiters.push(r); }); }
+function voDone() { const run = SC.run, go = r => () => { if (run === SC.run) r(); }; return new Promise(r => { if (!VO.busy && !VO.q.length) r(); else VO.waiters.push(go(r)); }); }
 // the Mimic: his voice (or yours) from somewhere he isn't, a little slow, a little low, a little wrong
 function mimicSay(id, x, y, z, o = {}) {
   const [who, text] = VO_TEXT[id] || ['D', '']; say(o.you ? '' : 'Danny', (o.you ? '…' : '') + text, 3.2, { now: 1 }); if (!AU.on) return; const b = VO.buf[id]; if (!b) return;
@@ -3723,13 +3723,15 @@ function hudTick(dt) {
 // ---- Danny's phone: it's yours now. Cards he dropped, papers you've read, the plan of the house, what you carry ----
 const TABS = [['goals', 'Goals'], ['cards', 'Cards'], ['notes', 'Notes'], ['plan', 'Plan'], ['bag', 'Bag'], ['set', 'Settings']];
 function openPhone(tab) {
-  if (UI.modal) return; UI.modal = 'phone'; if (document.pointerLockElement) document.exitPointerLock(); $('phone').hidden = false; S.paused = true; sndClick();
+  if (UI.modal || P.dying) return; UI.modal = 'phone'; if (document.pointerLockElement) document.exitPointerLock(); $('phone').hidden = false; S.paused = true; sndClick();
   const d = new Date(2012, 9, 27, 1, 14 + Math.floor((R.t || 0) / 60)); $('phClock').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   $('phTabs').innerHTML = TABS.map(([k, n]) => `<button class="tab ${k === (tab || UI.tab) ? 'on' : ''}" data-t="${k}">${n}</button>`).join('');
   $('phTabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { UI.tab = b.dataset.t; $('phTabs').querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b)); phonePane(); });
   UI.tab = tab || UI.tab; phonePane();
 }
-function closePhone() { UI.modal = null; $('phone').hidden = true; S.paused = false; LAST = performance.now(); }
+// a moment to look up again; not one after another, or the phone would be a shield
+function lookUp() { if (S.started && R.t - SC.phoneAt > 6) { SC.phoneAt = R.t; graceFor(1.6, .5); } }
+function closePhone() { lookUp(); UI.modal = null; $('phone').hidden = true; S.paused = false; LAST = performance.now(); }
 function phonePane() {
   const p = $('phPane'), t = UI.tab;
   $('phone').firstElementChild.classList.toggle('wide', t === 'plan');
@@ -3766,9 +3768,9 @@ function drawPlan(c, f = 1) {
 // ---- papers ----
 function readNote(id) { const n = NOTES[id]; if (!n) return; UI.modal = 'paper'; if (document.pointerLockElement) document.exitPointerLock(); S.paused = true; sndPaper();
   $('ppBody').innerHTML = `<h3>${n.title}</h3><div class="d">${n.date || ''}</div><div class="${n.style || ''}">${n.body}</div><button id="ppClose">Put it down</button>`; $('paper').hidden = false; $('ppClose').onclick = closePaper; }
-function closePaper() { UI.modal = null; $('paper').hidden = true; S.paused = false; LAST = performance.now(); }
+function closePaper() { lookUp(); UI.modal = null; $('paper').hidden = true; S.paused = false; LAST = performance.now(); }
 // ---- chapter cards and fades ----
-function card(a, b, c, hold = 4) { const el = $('card'); el.querySelector('.a').textContent = a; el.querySelector('.b').textContent = b; el.querySelector('.c').textContent = c || ''; el.classList.add('on'); const f = S.fast || 1; return new Promise(r => setTimeout(() => { el.classList.remove('on'); setTimeout(r, 1600 * f); }, hold * 1000 * f)); }
+function card(a, b, c, hold = 4) { SC.cards++; const el = $('card'); el.querySelector('.a').textContent = a; el.querySelector('.b').textContent = b; el.querySelector('.c').textContent = c || ''; el.classList.add('on'); const f = S.fast || 1; return new Promise(r => setTimeout(() => { el.classList.remove('on'); setTimeout(() => { SC.cards--; graceFor(2); r(); }, 1600 * f); }, hold * 1000 * f)); }
 function fade(on, ms = 1200) { ms *= S.fast || 1; const b = $('blackout'); b.style.transition = `opacity ${ms}ms`; b.style.opacity = on ? 1 : 0; return new Promise(r => setTimeout(r, ms)); }
 function applyQuality() { R.qMode = SET.q; if (SET.q === 'high') R.scale = 1; if (SET.q === 'low') R.scale = .7; resize(); }
 
@@ -3820,6 +3822,31 @@ function dannyTick(dt) {
 }
 function dannyGo(x, y, z, speed = 1.3, then) { const e = DN.e; goTo(e, x, y, z); DN.mode = 'go'; DN.speed = speed; DN.onArrive = then; }
 function dannyLook(x, y, z, sec = 3) { DN.poi = [x, y, z]; DN.poiT = R.t + sec; }
+
+// ---- scene.js ----
+// ---- when a scene has you, nothing else does. During footage, a chapter card, a cutscene or a first sight of something, the house holds
+// its breath: what is hunting you stands still, nothing can hurt you, and the clock everything runs on is stopped. Afterwards you get a
+// moment to find your feet ----
+const SC = { t: 0, star: null, cards: 0, grace: 0, still: 0, run: 0, phoneAt: -99 };
+const inScene = () => S.cine || TP.on || TK.on || SC.t > 0 || SC.cards > 0;
+const untouchable = () => inScene() || S.paused || SC.grace > 0;
+function sceneFor(sec, star = null) { SC.t = Math.max(SC.t, sec); SC.star = star; }
+function graceFor(sec, still = 0) { SC.grace = Math.max(SC.grace, sec); SC.still = Math.max(SC.still, still); }
+function sceneTick(dt) { if (SC.t > 0) { SC.t -= dt; if (SC.t <= 0) { SC.t = 0; SC.star = null; graceFor(1.6); } return; } if (inScene()) return; if (SC.grace > 0) SC.grace -= dt; if (SC.still > 0) SC.still -= dt; }
+// may this one move just now?
+function mayAct(e) { if (!inScene() && !(SC.still > 0)) return true; if (e.script || e.state === 'script') return true; if (e === SC.star) { e.state = 'listen'; e.wait = Math.max(e.wait || 0, 1.2); e.noiseT = R.t; return true; } return false; }
+// whatever was on your heels has lost you: it is somewhere else when the scene ends
+function clearOff(r = 14) {
+  const T = ENT.by.taker, L = ENT.by.listener, C = ENT.by.child; if (T && T.alive && !T.script && distP(T) < r) { hide(T); S.takerAt = Math.max(S.takerAt || 0, R.t + 35 + Math.random() * 20); }
+  if (C && (C.alive || C.state === 'attack') && C.state !== 'script' && distP(C) < r) vanish(C, 40 + Math.random() * 25);
+  if (L && L.alive && L.state !== 'ko' && distP(L) < Math.min(r, 10)) { let best = null, bd = 0; for (let i = 0; i < LIST_PATROL.length; i++) { const [rm, x, z] = LIST_PATROL[i], y = W.byId[rm].y, d = Math.hypot(x - P.x, z - P.z) + Math.abs(y - P.feet) * 2; if (d > bd) { bd = d; best = [x, y, z, i]; } } place(L, best[0], best[1], best[2], 0); L.state = 'patrol'; L.wp = best[3]; L.target = null; L.noiseT = R.t; }
+  if (DBL.e && ['turn', 'hunt', 'recoil', 'leave'].includes(DBL.st)) doubleEnd(); NOISE.length = 0;
+}
+// time that only passes while the game does, and that belongs to this life: a delay set before you died never goes off in the next one
+function later(fn, ms = 0) { const run = SC.run; let left = ms, t = performance.now(); const f = () => { if (run !== SC.run) return; const n = performance.now(); if (!(S.started && S.paused)) left -= n - t; t = n; if (left <= 0) fn(); else setTimeout(f, clamp(left, 4, 60)); }; setTimeout(f, clamp(left, 0, 60)); }
+const wait = s => new Promise(r => later(r, s * 1000 * (S.fast || 1)));
+// a card you have just picked up plays by itself as soon as nothing is in the way
+async function autoTape(id, sec) { sceneFor(sec + .6); await wait(sec); while (UI.modal || TP.on || S.cine) await wait(.15); if (P.dying || P.hp <= 0) return; clearOff(); playTape(id); }
 
 // ---- taken.js ----
 // ---- Danny is taken. He goes in ahead of you to look round a room full of sheeted furniture, and one of the shapes
@@ -4015,7 +4042,7 @@ function doublePose(e, dt, o = {}) {
 function doubleTick(e, dt) {
   e.t += dt; if (e.stagger > 0) e.stagger -= dt; DBL.t += dt; const dP = distP(e), cam = R.cam.position, seen = onScreen(e.x, e.y + 1.4, e.z) && phSee(cam.x, cam.y, cam.z, e.x, e.y + 1.5, e.z), st = DBL.st, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), cs = ((e.x - P.x) * fx + (e.z - P.z) * fz) / Math.max(.2, Math.hypot(e.x - P.x, e.z - P.z)), close = phSee(e.x, e.y + 1.4, e.z, P.x, P.feet + 1.4, P.z);
   const chase = (sp, off = 0) => { if (!e.path || R.t - (e.pathT || 0) > (off ? .8 : .45)) { let tx = P.x, tz = P.z; if (off) { const a = [-fx * off + fz * .45, -fz * off - fx * .45], l = Math.hypot(...a), wl = phRay(P.x, P.feet + 1, P.z, a[0] / l, 0, a[1] / l, l, F_SOLID | F_SIGHT), k = wl ? Math.max(0, wl.t - .35) / l : 1; tx += a[0] * k; tz += a[1] * k; } if (Math.hypot(tx - e.x, tz - e.z) > (off ? .55 : .2)) goTo(e, tx, P.feet, tz); else e.path = null; e.pathT = R.t; } if (e.path) follow(e, dt, sp); else { halt(e, dt); bodyGround(e, dt); } };
-  if (st === 'down') { e.ko -= dt; poseDown(e, dt); doubleShape(Math.max(0, DBL.x - dt * .5)); if (DBL.t > 3.4 && !DBL.said.has('x_stay')) { DBL.said.add('x_stay'); doubleSay('x_stay', { k: .3, hush: 1, vol: 1.1 }); } if (DBL.t > 2 && !DBL.said.has('gone') && P.hp > 0) { DBL.said.add('gone'); if (DBL.n === 1 && !DBL.asked) setTimeout(() => { if (S.act === 2 && !VO.busy) vo('p_nothim'); }, 6500); } if (DBL.t > 9 && !seen || DBL.t > 45) doubleEnd(); return; }
+  if (st === 'down') { e.ko -= dt; poseDown(e, dt); doubleShape(Math.max(0, DBL.x - dt * .5)); if (DBL.t > 3.4 && !DBL.said.has('x_stay')) { DBL.said.add('x_stay'); doubleSay('x_stay', { k: .3, hush: 1, vol: 1.1 }); } if (DBL.t > 2 && !DBL.said.has('gone') && P.hp > 0) { DBL.said.add('gone'); if (DBL.n === 1 && !DBL.asked) later(() => { if (S.act === 2 && !VO.busy) vo('p_nothim'); }, 6500); } if (DBL.t > 9 && !seen || DBL.t > 45) doubleEnd(); return; }
   if (e.stagger > 0) { halt(e, dt); bodyGround(e, dt); doublePose(e, dt); return; }
   if (st === 'come') {
     chase(1.6); if (DBL.t > 40) { doubleEnd(true); return; } if (DBL.t > 5 && !DBL.said.has('h2') && dP > 5 && !VO.busy) { DBL.said.add('h2'); doubleSay('x_hey', { hush: 1, vol: 2 }); }
@@ -4048,18 +4075,17 @@ async function doubleAsk() {
   if (DBL.st !== 'with' || DBL.asked) return; DBL.asked = true; const e = DBL.e, me = DBL.n; DBL.q = []; DBL.quiet = R.t + 30; vo('p_name'); await wait(2.6); if (DBL.st !== 'with' || DBL.n !== me) return; DBL.w = Math.max(DBL.w, .7); DBL.stare = 9; doubleSay('x_name', { k: .5, hush: 1 }); await wait(2.7); if (DBL.st !== 'with') return; vo('p_nothim'); await wait(1.5); if (DBL.st === 'with') doubleTurn(false, 2.6);
 }
 // ---- it stops pretending ----
-function doubleTurn(shot, len) { const e = DBL.e; DBL.st = 'turn'; DBL.t = 0; DBL.tlen = shot ? 1.1 : len || 2.1; DBL.hold = shot ? 0 : .8; DBL.w = 1; e.path = null; DBL.q = null; R.fear = Math.max(R.fear, .7); VO.q.length = 0; sndDoubleTurn(e); if (!S.intros.has('double')) { S.intros.add('double'); setTimeout(() => introLabel('The Double', 'It was never him.'), shot ? 500 : 1500); } }
-function doubleGrab(e) { DBL.st = 'recoil'; DBL.t = 0; DBL.got++; e.sp = 0; faceTo(e, Math.atan2(P.x - e.x, P.z - e.z), 1, 99); sndShriek(e, 1); P.lock = .8; P.shake = 1; R.fear = 1; scareFlash(.8); hurt(1, 'double'); shovePlayer(P.x - e.x, P.z - e.z, 3.7); if (typeof onEvent === 'function') onEvent('grabbed', e); setTimeout(() => { if (doubleOn()) mimicLaugh(e.x, e.y + 1.6, e.z); }, 700); }
+function doubleTurn(shot, len) { const e = DBL.e; DBL.st = 'turn'; DBL.t = 0; DBL.tlen = shot ? 1.1 : len || 2.1; DBL.hold = shot ? 0 : .8; DBL.w = 1; e.path = null; DBL.q = null; R.fear = Math.max(R.fear, .7); VO.q.length = 0; sndDoubleTurn(e); if (!S.intros.has('double')) { S.intros.add('double'); later(() => introLabel('The Double', 'It was never him.'), shot ? 500 : 1500); } }
+function doubleGrab(e) { if (untouchable()) return; DBL.st = 'recoil'; DBL.t = 0; DBL.got++; e.sp = 0; faceTo(e, Math.atan2(P.x - e.x, P.z - e.z), 1, 99); sndShriek(e, 1); P.lock = .8; P.shake = 1; R.fear = 1; scareFlash(.8); hurt(1, 'double'); shovePlayer(P.x - e.x, P.z - e.z, 3.7); if (typeof onEvent === 'function') onEvent('grabbed', e); later(() => { if (doubleOn()) mimicLaugh(e.x, e.y + 1.6, e.z); }, 700); }
 function doubleEnd(quiet) { const e = DBL.e; DBL.st = 'off'; DBL.next = 0; DBL.x = DBL.w = 0; doubleShape(0); hide(e); if (quiet) { DBL.next = R.t + 40; return; } S.F[S.F.dbl1 ? 'dbl2' : 'dbl1'] = true; if (S.act === 2 && !S.cine && P.hp > 0 && !P.dying) checkpoint('dbl'); }
 function doubleReset() { if (!DBL.e) return; DBL.st = 'off'; DBL.next = 0; DBL.x = DBL.w = 0; DBL.said.clear(); doubleShape(0); }
 // joints, going the wrong way
 function sndCrack(e) { if (!AU.on) return; const o = spatial(e.x, e.y + 1.3, e.z, { vol: 1.1, wet: .3, life: 3 }); for (let i = 0; i < 2; i++) { noiseAt(o, .018, 2600 + Math.random() * 2200, 3, 'bandpass', .9, i * .035); noiseAt(o, .04, 260, 1, 'lowpass', .7, i * .035, AU.brown); } }
-function sndDoubleTurn(e) { if (!AU.on) return; const o = spatial(e.x, e.y + 1.6, e.z, { vol: 1.3, wet: .6 }), fm = formant(o, 420, 980); oscAt(fm, 88, 2.4, .4, 'sawtooth', 0, 61, 5); oscAt(fm, 93, 2.2, .3, 'sawtooth', .1, 58, 7); const f = noiseAt(o, 2.2, 500, 2, 'bandpass', .4, .1); f.frequency.linearRampToValueAtTime(1600, tnow() + 2); for (let i = 0; i < 6; i++) setTimeout(() => { if (DBL.st === 'turn') sndCrack(e); }, 160 + i * 260 + Math.random() * 90); }
+function sndDoubleTurn(e) { if (!AU.on) return; const o = spatial(e.x, e.y + 1.6, e.z, { vol: 1.3, wet: .6 }), fm = formant(o, 420, 980); oscAt(fm, 88, 2.4, .4, 'sawtooth', 0, 61, 5); oscAt(fm, 93, 2.2, .3, 'sawtooth', .1, 58, 7); const f = noiseAt(o, 2.2, 500, 2, 'bandpass', .4, .1); f.frequency.linearRampToValueAtTime(1600, tnow() + 2); for (let i = 0; i < 6; i++) later(() => { if (DBL.st === 'turn') sndCrack(e); }, 160 + i * 260 + Math.random() * 90); }
 
 // ---- story.js ----
 // ---- the story: October 2012. Two lads, one camera, a house that keeps what comes into it ----
 const S = { started: false, paused: false, act: 0, F: {}, a2t: 0, life: 100, sprung: 0, abduct: null, next: 16, seq: null, lastFlash: -99, cine: false, seed: 1, beats: [], intros: new Set() };
-const wait = s => new Promise(r => setTimeout(r, s * 1000 * (S.fast || 1)));
 // ---- the papers you can find (eight of them tell the whole story) ----
 const NOTES = {
   forum: { title: 'urbexnorth.co.uk — "Wren\'s place, N. York Moors"', date: 'Printed by Danny, 19 October 2012', style: 'type', noCount: 1, body: 'Posted by <b>moorlark</b>, 2 September 2012, 23:41<br><br>found this place walking, gates chained, all boarded up. took this from the drive. theres something in the top window, look. anyone know how to get in??<br><br>[IMG_0451.jpg]<br><br><i>0 replies. moorlark has not logged in since 2 September 2012.</i><br><br>In biro, in Danny\'s writing: <span class="hand">back door by the kitchen?? bring 2 torches. DON\'T tell mum</span>' },
@@ -4096,7 +4122,7 @@ function resetWorld() {
   for (const pt of ENT.patches) { pt.armed = false; pt.state = 'idle'; pt.arms.forEach(a => R.scene.remove(a.rig.root)); pt.arms.length = 0; }
   INV.batt = 1; INV.ammo = 0; INV.keys.clear(); INV.notes = new Set(['forum']); INV.tapes.clear(); INV.gun = false; INV.rounds = 0; INV.drawing = false; G.drawn = false; G.rl = null; G.up = 0; G.st = [0, 0, 0, 0, 0, 0];
   P.hp = 3; P.batt = 1; P.torchOn = true; P.stam = 1; P.spent = false; P.lock = 0; P.dying = null; P.hidden = null; P.grabbed = null; P.hurt = 0; NOISE.length = 0;
-  doubleReset(); bloodClear(); takenClear(); clearTrail(); G2.last = null; TK.walk = null; R.glows = []; if (H.yardFig) H.yardFig.material.opacity = 0; S.yf = 0; for (const c of R.candles || []) c.on = c.room !== 'nest';
+  SC.run++; SC.t = SC.grace = SC.still = 0; SC.star = null; doubleReset(); bloodClear(); takenClear(); clearTrail(); G2.last = null; TK.walk = null; R.glows = []; if (H.yardFig) H.yardFig.material.opacity = 0; S.yf = 0; for (const c of R.candles || []) c.on = c.room !== 'nest';
   S.F = {}; S.trk = null; R.held = null; S.a2t = 0; S.life = 100; S.sprung = 0; S.cine = false; S.intros = new Set(); ENT.lures.length = 0; DN.said.clear(); VO.q.length = 0; UI.subQ.length = 0; showSub();
 }
 // things to find, scattered through the house (some places get batteries, some get bullets, a few get nothing)
@@ -4156,17 +4182,17 @@ function beatsInit() {
   const W1 = (id, room, line, x = null) => beat(id, () => S.act === 1 && inR(room) && dD() < 7 && !VO.busy && (x === null || Math.hypot(P.x - x[0], P.z - x[1]) < x[2]), () => vo(line));
   W1('e_ball', 'bal', 'd_ball'); W1('e_bill', 'bil', 'd_bill'); W1('e_music', 'mus', 'd_music', [14.6, -18.5, 3.2]); W1('e_troph', 'tro', 'd_trophy'); W1('e_glass', 'con', 'd_glass'); W1('e_bars', 'con', 'd_bars', [17.4, 10, 2.8]); W1('e_chap', 'cha', 'd_chapel'); W1('e_tombs', 'cha', 'd_tombs', [27.6, -20.8, 2.8]); W1('e_bath', 'bat', 'd_bath', [5.6, -20.4, 2.4]);
   // act two: alone
-  beat('t1got', () => INV.tapes.has('t1'), async () => { await wait(.8); playTape('t1'); });
-  beat('t0got', () => INV.tapes.has('t0'), async () => { await wait(.8); playTape('t0'); });
+  beat('t1got', () => INV.tapes.has('t1'), async () => { await autoTape('t1', .8); });
+  beat('t0got', () => INV.tapes.has('t0'), async () => { await autoTape('t0', .8); });
   beat('t0seen', () => F.tape_t0, () => { const d = H.doorById.box_lin; if (d.lock === 'held') { d.lock = null; setDoor(d, .8); sndDoor(d, true, .8); } checkpoint('t0'); });
   beat('t1seen', () => F.tape_t1, () => { armLure('mas'); checkpoint('t1'); });
-  beat('t2got', () => INV.tapes.has('t2'), async () => { await wait(.6); playTape('t2'); });
+  beat('t2got', () => INV.tapes.has('t2'), async () => { await autoTape('t2', .6); });
   beat('t2seen', () => F.tape_t2, () => checkpoint('t2'));
   beat('key', () => INV.keys.has('cellar') || F.unlocked, () => { checkpoint('key'); disarmLure('L1'); armLure('hall'); S.takerAt = R.t + 50; });
   beat('cellar', () => S.act === 2 && P.feet < -1.5 && P.vy === 0 && safeSpot(P.x, P.feet, P.z), () => { checkpoint('cellar'); disarmLure('L2'); const c = ENT.by.child; if (c.state === 'gone') c.back = R.t + 60; S.takerAt = R.t + 70; const pt = ENT.patches.filter(p => p.room.id === 'pas'); pt.forEach(p => p.armed = true); });
-  beat('t3got', () => INV.tapes.has('t3'), async () => { await wait(.6); playTape('t3'); });
+  beat('t3got', () => INV.tapes.has('t3'), async () => { await autoTape('t3', .6); });
   beat('t3seen', () => F.tape_t3, () => { armLure('oss'); checkpoint('t3'); });
-  beat('t4got', () => INV.tapes.has('t4'), async () => { await wait(.6); playTape('t4'); });
+  beat('t4got', () => INV.tapes.has('t4'), async () => { await autoTape('t4', .6); });
   beat('t4seen', () => F.tape_t4, () => { checkpoint('t4'); ENT.patches.filter(p => p.room.id === 'tun').forEach(p => p.armed = true); });
   beat('crypt', () => S.act === 2 && inR('cry'), () => { checkpoint('crypt'); R.fear = .5; });
   beat('chapel', () => S.act === 2 && inR('cha') && P.feet < 1, () => checkpoint('chapel'));
@@ -4177,7 +4203,7 @@ function beatsInit() {
 function storyTick(dt) {
   if (!S.started || S.paused) return;
   for (const b of S.beats) if (!S.F[b.id] && !S.cine && b.when()) { S.F[b.id] = true; S.F[b.id + '_t'] = R.t; const r = b.run(); if (r && r.then) r.then(() => { S.F[b.id + '_done'] = true; S.F[b.id + '_done_t'] = R.t; }); else { S.F[b.id + '_done'] = true; S.F[b.id + '_done_t'] = R.t; } }
-  if (S.act === 2) { doubleDirector(dt); zoneTick(); S.a2t += dt; if (S.a2t > 1300) S.life = Math.max(0, S.life - dt / 25); lureTick(dt); takerDirector(dt); }
+  if (S.act === 2 && !inScene()) { doubleDirector(dt); zoneTick(); S.a2t += dt; if (S.a2t > 1300) S.life = Math.max(0, S.life - dt / 25); lureTick(dt); takerDirector(dt); }
   stormTick(dt); introWatch(); youTrack(dt); goalTick(dt); dancersTick(dt);
 }
 // ---- the first sight of each of them: control taken for a moment, the camera drawn to it, its name ----
@@ -4186,7 +4212,7 @@ function introLook(x, y, z, sec) { P.lock = Math.max(P.lock, sec); const dy = y 
 function pullTick(dt) { const p = S.pull; if (!p) return; p.t -= dt; P.yaw += angA(P.yaw, p.yaw) * Math.min(1, dt * 3.5); P.pitch += (p.pitch - P.pitch) * Math.min(1, dt * 3.5); if (p.t <= 0) S.pull = null; }
 function introWatch() {
   const L = ENT.by.listener; if (L && L.alive && !S.intros.has('listener') && !S.cine && L.rig.root.visible && distP(L) < 11 && onScreen(L.x, L.y + 1.4, L.z) && phSee(R.cam.position.x, R.cam.position.y, R.cam.position.z, L.x, L.y + 1.4, L.z)) {
-    S.intros.add('listener'); introLook(L.x, L.y + 1.4, L.z, 3.4); L.state = 'listen'; L.wait = 4; L.target = { x: P.x, y: P.feet, z: P.z }; setTimeout(() => sndStep(false), 700); setTimeout(() => sndStep(false), 1300); introLabel('The Listener', 'She cannot see you. Do not make a sound.'); R.fear = .8; setTimeout(() => toast(UI.touch ? 'Push the stick only a little to creep.' : 'Hold Ctrl to creep.', 5), 4200); }
+    S.intros.add('listener'); introLook(L.x, L.y + 1.4, L.z, 3.4); sceneFor(3.6, L); L.state = 'listen'; L.wait = 4; L.target = { x: P.x, y: P.feet, z: P.z }; later(() => sndStep(false), 700); later(() => sndStep(false), 1300); introLabel('The Listener', 'She cannot see you. Do not make a sound.'); R.fear = .8; later(() => toast(UI.touch ? 'Push the stick only a little to creep.' : 'Hold Ctrl to creep.', 5), 4200); }
   const C = ENT.by.child; if (C && C.alive && S.act === 2 && !S.intros.has('child2') && C.state === 'hunt' && distP(C) < 9 && onScreen(C.x, C.y + .8, C.z)) { S.intros.add('child2'); toast('Keep your light on him'); }
 }
 function onScreen(x, y, z) { const v = new THREE.Vector3(x, y, z).project(R.cam); return v.z < 1 && Math.abs(v.x) < .85 && Math.abs(v.y) < .9; }
@@ -4247,9 +4273,9 @@ function lureTick(dt) {
     if (d < 2.3) { springLure(l); continue; } if (R.t > l.nextT && d > 5 && !VO.busy && !S.cine) { l.nextT = R.t + 16 + Math.random() * 12; mimicSay(l.line, l.x, l.y + 1.4, l.z); } }
   if (S.life < 50 && R.t > (S.whyT || 0) && !VO.busy && !S.cine) { S.whyT = R.t + 90 + Math.random() * 60; const r = W.rooms[Math.floor(Math.random() * W.rooms.length)]; mimicSay('m5', (r.r[0] + r.r[1]) / 2, r.y + 1.4, (r.r[2] + r.r[3]) / 2); }
 }
-function springLure(l) { l.sprung = true; S.sprung++; S.life -= 20; aggrAdd(1.5, 'lure'); if (!S.intros.has('mimic')) { S.intros.add('mimic'); setTimeout(() => introLabel('The Mimic', 'It has his voice now.'), 1600); }
+function springLure(l) { l.sprung = true; S.sprung++; S.life -= 20; aggrAdd(1.5, 'lure'); if (!S.intros.has('mimic')) { S.intros.add('mimic'); later(() => introLabel('The Mimic', 'It has his voice now.'), 1600); }
   mimicLaugh(l.x, l.y + 1.4, l.z);
-  if (l.id === 'L1' || l.id === 'L3') { const C = ENT.by.child; if (l.id === 'L3') { const pt = ENT.patches.find(p => p.room.id === 'oss'); if (pt) { pt.armed = true; pt.reach = 3; } } setTimeout(() => childAttack(C), 900); }
+  if (l.id === 'L1' || l.id === 'L3') { const C = ENT.by.child; if (l.id === 'L3') { const pt = ENT.patches.find(p => p.room.id === 'oss'); if (pt) { pt.armed = true; pt.reach = 3; } } later(() => childAttack(C), 900); }
   else if (l.id === 'L2') { const T = ENT.by.taker; place(T, 0, FY, 1.4, Math.PI); T.state = 'chase'; T.script = null; T.lastSeen = { x: P.x, y: P.feet, z: P.z, t: R.t }; R.moon.shadow.needsUpdate = true; strike(1); } }
 // the Taker walks the house from time to time; more often the angrier it is
 function takerDirector(dt) { const T = ENT.by.taker; if (!S.takerAt || T.alive || S.cine || UI.modal) return; if (doubleOn()) { S.takerAt = Math.max(S.takerAt, R.t + 25); return; } if (R.t < S.takerAt) return; S.takerAt = R.t + (150 - ENT.stage * 30) * (P.feet < -1 ? .7 : 1) + Math.random() * 60;
@@ -4258,14 +4284,14 @@ function takerDirector(dt) { const T = ENT.by.taker; if (!S.takerAt || T.alive |
 // ---- the end: what you find in the room under the drawing room ----
 function endingKind() { if (ENT.stage >= 3) return 'together'; const lore = Object.keys(NOTES).filter(k => !NOTES[k].noCount).every(k => INV.notes.has(k)); const good = INV.tapes.size >= 4 && S.sprung === 0 && ENT.stage <= 1 && S.life >= 45; return { good, lore }; }
 async function finale() {
-  if (doubleOn()) doubleEnd(); S.cine = true; P.lock = 99; const k = endingKind(), D = DN.e, ch = H.dannyChair; place(D, ch.x, ch.y + .02, ch.z, 0); dannySit(D, k === 'together' ? 'dead' : k.good ? 'alive' : 'dead'); D.torchOn = false;
+  if (doubleOn()) doubleEnd(); S.cine = true; clearOff(); P.lock = 99; const k = endingKind(), D = DN.e, ch = H.dannyChair; place(D, ch.x, ch.y + .02, ch.z, 0); dannySit(D, k === 'together' ? 'dead' : k.good ? 'alive' : 'dead'); D.torchOn = false;
   for (const c of R.candles) if (c.room === 'nest') c.on = true; introLook(ch.x, ch.y + 1.2, ch.z, 3); await wait(2.5);
   if (k === 'together') { await endTogether(true); return; }
   if (k.good) { vo('p_w_danny'); await wait(2); if (S.F.dbl1) { vo('p_grand'); vo('e_webley'); await voDone(); await wait(.8); } vo('e_knew'); await voDone(); }
   else { vo('p_w_danny'); await wait(2.5); sndHeart(); await wait(2); vo('p_sorry'); await voDone(); }
   if (k.lore) { const c = await choose(k.good ? ['Carry him out', 'Stay with him'] : ['Leave him', 'Stay with him']); if (c === 1) { await endTogether(false, k.good); return; } }
   // out: the way you came is not safe. The coal chute, while it's behind you
-  const T = ENT.by.taker; place(T, 0, CY, -15.2, 0); T.state = 'stalk'; T.life = 999; T.script = null; P.lock = 0; S.cine = false; S.carry = k.good; if (k.good) { hide(D); vo('p_got'); } sndSting(); S.escape = k.good ? 'barely' : 'alone';
+  const T = ENT.by.taker; place(T, 0, CY, -15.2, 0); T.state = 'stalk'; T.life = 999; T.script = null; P.lock = 0; S.cine = false; graceFor(5, 3.5); S.carry = k.good; if (k.good) { hide(D); vo('p_got'); } sndSting(); S.escape = k.good ? 'barely' : 'alone';
 }
 function dannySit(D, how) { const r = D.rig; r.zero(); r.set('thighL', -1.5, 0, -.05); r.set('thighR', -1.45, 0, .05); r.set('shinL', 1.45); r.set('shinR', 1.5); r.set('spine', how === 'dead' ? .35 : .15); r.set('neck', how === 'dead' ? .6 : .3); r.set('head', how === 'dead' ? .5 : .2, how === 'dead' ? .3 : 0, how === 'dead' ? .5 : .1);
   r.set('armL', -.4, 0, .1); r.set('armR', -.35, 0, -.1); r.set('foreL', -.9); r.set('foreR', -.9); r.mesh.position.y = -.5; r.mesh.position.z = .05; syncRig(D); }
@@ -4279,7 +4305,7 @@ async function endTogether(forced, alive) { S.cine = true; P.lock = 99; if (aliv
   await card('Ending', 'Together', 'Wrenmoor Hall keeps what it is given.\nIn the spring a new photo appeared on the forum: two pale shapes in an upstairs window.\nNo one replied.', 10); finishGame('together'); }
 function finishGame(kind) { try { const got = new Set(JSON.parse(localStorage.getItem('wrenmoor.endings') || '[]')); got.add(kind); localStorage.setItem('wrenmoor.endings', JSON.stringify([...got])); localStorage.removeItem('wrenmoor.save'); } catch (e) { } quitToTitle(); }
 // ---- dying, checkpoints, carrying on ----
-function onHurt(n, why) { sndHurt(); if (S.act === 2 && P.hp > 0) setTimeout(() => { if (!VO.busy) vo('p_w_okay'); }, 2500); if (P.hp <= 0 && !P.dying) { P.lock = 99; P.dying = { e: { x: P.x, y: P.feet, z: P.z, h: 0 }, t: 0, done: true }; setTimeout(() => onDeath(why), 900); } }
+function onHurt(n, why) { sndHurt(); if (S.act === 2 && P.hp > 0) later(() => { if (!VO.busy) vo('p_w_okay'); }, 2500); if (P.hp <= 0 && !P.dying) { P.lock = 99; P.dying = { e: { x: P.x, y: P.feet, z: P.z, h: 0 }, t: 0, done: true }; later(() => onDeath(why), 900); } }
 function onDeath(kind) { S.paused = true; if (document.pointerLockElement) document.exitPointerLock(); document.getElementById('deathT').textContent = kind === 'taker' ? 'You were taken.' : kind === 'double' ? 'It was never him.' : 'You did not make it.'; document.getElementById('death').hidden = false; }
 function checkpoint(tag) {
   if (P.hp <= 0 || P.dying || !S.started) return;
@@ -4302,25 +4328,25 @@ async function loadCheckpoint(d) {
   if (S.act === 1) { { const L = navLayer(P.x, P.feet, P.z), c = navFree(L, navCell(P.x + 1, P.z + 1), P.x, P.feet, P.z), q = c >= 0 ? navPos(L, c) : [P.x, P.feet, P.z]; dannyPlace(q[0], q[1], q[2], P.yaw + Math.PI); } if (S.F.dark) DN.dim = .45; }
   else { R.torch2.intensity = 0; DN.mode = 'off'; const L = ENT.by.listener; place(L, 4.2, FY, -3.2, 0); L.state = 'patrol'; L.noiseT = R.t; const C = ENT.by.child; zoneTick(true); C.state = 'gone'; C.back = R.t + 60;
     for (const [room, armed, sprung] of d.lures) { armLure(room); const l = ENT.lures[ENT.lures.length - 1]; l.armed = armed; l.sprung = sprung; } if (S.F.key) S.takerAt = R.t + 60; if (P.feet < -1) ENT.patches.filter(p => p.room.id === 'pas' || p.room.id === 'tun' && S.F.t4seen).forEach(p => p.armed = true); }
-  S.started = true; S.paused = false; S.cine = false; document.getElementById('hud').hidden = false; fade(false, 1200); LAST = performance.now();
+  S.started = true; S.paused = false; S.cine = false; graceFor(3); document.getElementById('hud').hidden = false; fade(false, 1200); LAST = performance.now();
 }
-function quitToTitle() { S.started = false; S.paused = false; document.getElementById('hud').hidden = true; setPrompt(null); document.getElementById('title').hidden = false; titleMenu(); fade(false, 800); }
+function quitToTitle() { SC.run++; S.started = false; S.paused = false; document.getElementById('hud').hidden = true; setPrompt(null); document.getElementById('title').hidden = false; titleMenu(); fade(false, 800); }
 function onEvent(kind, d) {
   if (kind === 'take' && d.kind === 'torch') onTakeTorch();
   if (kind === 'take' && d.kind === 'key') toast(d.key === 'wren' ? 'A small key with a bird on it.' : 'The iron key. It is heavy and very old.');
   if (kind === 'take' && d.kind === 'tape') { dropGlow(d); if (d.tape === 't0') toast("Danny's camera. It's still recording."); }
-  if (kind === 'note' && d.note === 'journal' && S.act === 1 && !DN.said.has('d_journal')) { setTimeout(() => { vo('d_journal'); vo('d_kids'); }, 300); }
+  if (kind === 'note' && d.note === 'journal' && S.act === 1 && !DN.said.has('d_journal')) { later(() => { vo('d_journal'); vo('d_kids'); }, 300); }
   if (kind === 'note' && d.note === 'drawing') setTimeout(() => { const c = document.getElementById('kidDraw'); if (c) KIDS(c); }, 30);
   if (kind === 'unlock') { if (d.id === 'gate') S.F.unlocked = true; if (d.id === 'pas_nest') S.F.wrenOpen = true; }
   if (kind === 'locked' && d.id === 'pas_nest') { S.F.birdSeen = true; if (S.act === 2 && !VO.busy) vo('p_w_danny'); }
-  if (kind === 'locked' && S.act === 1 && DN.e.alive && !DN.said.has('d_locked') && !VO.busy) setTimeout(() => vo('d_locked'), 500);
+  if (kind === 'locked' && S.act === 1 && DN.e.alive && !DN.said.has('d_locked') && !VO.busy) later(() => vo('d_locked'), 500);
   if (kind === 'shot') { aggrAdd(d && d.kind === 'double' ? .3 : 1, 'shot'); if (S.act === 1) { if (!DN.said.has('d_shot1')) vo('d_shot1'); else if (!DN.said.has('d_shot2') && G.shots > 3) vo('d_shot2'); } }
   if (kind === 'wallgrab' && S.act === 1 && d.room.id === 'kit') { d.held = true; (async () => { dannyLook(P.x, P.feet + 1, P.z, 6); vo('d_grab'); DN.mode = 'go'; goTo(DN.e, P.x + .6, P.feet, P.z - .9); if (!S.intros.has('wall')) { S.intros.add('wall'); introLabel('The Kept', 'Stay away from the walls.'); } await wait(2.4); freeFromWall(d, false); d.armed = false; await wait(.6); vo('d_wall'); vo('d_goback'); vo('p_cantgo'); vo('d_upthen'); DN.mode = 'follow'; })(); }
   if (kind === 'grabbed' || kind === 'caught') R.fear = 1;
   if (kind === 'take' && d.kind === 'ammo' && S.act === 1 && !DN.said.has('d_ammo')) vo('d_ammo'); if (kind === 'take' && d.kind === 'batt' && S.act === 1 && !DN.said.has('d_battfind')) vo('d_battfind');
 }
 // the gun locker in the Gun Room: Danny gets there first
-function useGuns(s) { if (S.F.guns) return; S.F.guns = true; s.use = null; vo('d_guns'); vo('d_guns2'); setTimeout(() => { INV.gun = true; INV.rounds = 6; INV.ammo += 6; sndPick(); toast(UI.touch ? 'A Webley revolver. Tap Gun to draw it.' : 'A Webley revolver. Q to draw it.', 4); checkpoint('guns'); }, 2600); }
+function useGuns(s) { if (S.F.guns) return; S.F.guns = true; s.use = null; vo('d_guns'); vo('d_guns2'); later(() => { INV.gun = true; INV.rounds = 6; INV.ammo += 6; sndPick(); toast(UI.touch ? 'A Webley revolver. Tap Gun to draw it.' : 'A Webley revolver. Q to draw it.', 4); checkpoint('guns'); }, 2600); }
 
 // in the second act you say almost nothing; now and then something slips out
 function mumbleTick(dt) {
@@ -4331,7 +4357,7 @@ function mumbleTick(dt) {
   if (H.hatch && !S.F.hatch && P.room && P.room.id === 'corr2' && Math.hypot(P.x - H.hatch.x, P.z - H.hatch.z) < 1.6 && !VO.busy) { S.F.hatch = true; mimicSay('m1', H.hatch.x, H.hatch.y + .5, H.hatch.z); }
 }
 // Danny hears it too
-function dannyReact(id) { if (S.act !== 1 || !DN.e.alive || VO.busy || S.cine) return; const line = { steps: 'd_upstairs', knocks: 'd_hear', creakdoor: 'd_hear', slam: 'd_gone', clock: 'd_hear', fake: 'd_settle' }[id]; if (line && !DN.said.has(line)) setTimeout(() => vo(line), 900 + Math.random() * 600); else if (!DN.said.has('d_hear')) setTimeout(() => vo('d_hear'), 900); }
+function dannyReact(id) { if (S.act !== 1 || !DN.e.alive || VO.busy || S.cine) return; const line = { steps: 'd_upstairs', knocks: 'd_hear', creakdoor: 'd_hear', slam: 'd_gone', clock: 'd_hear', fake: 'd_settle' }[id]; if (line && !DN.said.has(line)) later(() => vo(line), 900 + Math.random() * 600); else if (!DN.said.has('d_hear')) later(() => vo('d_hear'), 900); }
 
 // ---- goals.js ----
 // ---- what to do next, always: a list of goals for each act, the one you are on kept on the screen with the part
@@ -4464,7 +4490,7 @@ function tapeAt(e, x, y, z, h, dt) { if (!e.rig.root.visible) { place(e, x, y, z
 function pathAt(keys, t) { if (t <= keys[0][0]) return keys[0][1]; for (let i = 0; i < keys.length - 1; i++) { const [t0, a] = keys[i], [t1, b] = keys[i + 1]; if (t <= t1) { const k = smooth(0, 1, (t - t0) / (t1 - t0)); return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; } } return keys[keys.length - 1][1]; }
 function lookAtT(keys, t) { if (t <= keys[0][0]) return keys[0][2]; for (let i = 0; i < keys.length - 1; i++) { const [t0, , a] = keys[i], [t1, , b] = keys[i + 1]; if (t <= t1) { const k = smooth(0, 1, (t - t0) / (t1 - t0)); return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; } } return keys[keys.length - 1][2]; }
 function playTape(id) {
-  if (TP.on || UI.modal) return; const sh = TAPE_SHOTS[id]; if (!sh) return; TP.on = true; TP.id = id; TP.t = 0; TP.sh = sh; TP.next = 0; TP.fl = 0; TP.endAt = 0; UI.modal = 'tape'; S.paused = true; if (document.pointerLockElement) document.exitPointerLock(); setPrompt(null);
+  if (TP.on || UI.modal || P.dying) return; const sh = TAPE_SHOTS[id]; if (!sh) return; TP.on = true; TP.id = id; TP.t = 0; TP.sh = sh; TP.next = 0; TP.fl = 0; TP.endAt = 0; UI.modal = 'tape'; S.paused = true; if (document.pointerLockElement) document.exitPointerLock(); setPrompt(null);
   TP.save = { torch: P.torchOn, fov: R.cam.fov, vis: ENT.list.map(e => [e, e.alive, e.rig.root.visible, e.x, e.y, e.z, e.h, e.state, e.torchOn]), t2: R.torch2.intensity };
   for (const e of ENT.list) e.rig.root.visible = false; P.torchOn = false; if (G.vm) G.vm.visible = false; R.cam.fov = 96; R.cam.updateProjectionMatrix(); R.gopro = 1; document.getElementById('hud').hidden = true;
   const ui = document.getElementById('tapeUI'); ui.hidden = false; ui.querySelector('.nm').textContent = TAPES[id].name; if (sh.start) sh.start(); TP.stamp = TAPES[id].stamp; sndTapeStart();
@@ -4484,7 +4510,7 @@ function tapeTick(dt) {
 function stopTape() {
   if (!TP.on) return; TP.on = false; if (TP.sh.stop) TP.sh.stop(); const s = TP.save; for (const [e, alive, vis, x, y, z, h, st, tor] of s.vis) { e.alive = alive; e.rig.root.visible = vis; e.x = x; e.y = y; e.z = z; e.h = h; e.state = st; e.torchOn = tor; if (e.lo) e.lo.on = false; e.rig.zero(); syncRig(e); }
   P.torchOn = s.torch; R.cam.fov = s.fov; R.cam.updateProjectionMatrix(); R.gopro = 0; R.torch2.intensity = s.t2; R.torch2.color.setHex(0xffe8cc); document.getElementById('tapeUI').hidden = true; document.getElementById('hud').hidden = false;
-  VO.stop(); UI.modal = null; S.paused = false; LAST = performance.now(); S.F['tape_' + TP.id] = true; P.eyeY = undefined; sndTapeStop();
+  VO.stop(); UI.modal = null; S.paused = false; LAST = performance.now(); graceFor(3.5, 1.2); S.F['tape_' + TP.id] = true; P.eyeY = undefined; sndTapeStop();
 }
 
 // ---- director.js ----
@@ -4507,7 +4533,7 @@ function crossWay(near, far) {
 const SCARES = [
   // small
   { id: 'knocks', s: 's', rep: 1, ok: () => true, run: () => { const b = behind(rr(2.5, 4.5)); const o = spatial(b.x, P.feet + 1.3, b.z, { vol: 1, wet: .5 }); for (let i = 0; i < 3; i++) noiseAt(o, .12, 180, 1, 'lowpass', .9, i * .55, AU.brown); } },
-  { id: 'steps', s: 's', rep: 1, ok: () => P.feet < 2.2, run: () => { const a = Math.random() * 6.28; for (let i = 0; i < 7; i++) setTimeout(() => { const o = spatial(P.x + Math.cos(a) * (3 - i * .9), P.feet + 3.9, P.z + Math.sin(a) * (3 - i * .9), { vol: .9, wet: .4 }); noiseAt(o, .1, 150, 1, 'lowpass', .8, 0, AU.brown); if (i === 3) creak(.6, .1, 0); }, i * 620); } },
+  { id: 'steps', s: 's', rep: 1, ok: () => P.feet < 2.2, run: () => { const a = Math.random() * 6.28; for (let i = 0; i < 7; i++) later(() => { const o = spatial(P.x + Math.cos(a) * (3 - i * .9), P.feet + 3.9, P.z + Math.sin(a) * (3 - i * .9), { vol: .9, wet: .4 }); noiseAt(o, .1, 150, 1, 'lowpass', .8, 0, AU.brown); if (i === 3) creak(.6, .1, 0); }, i * 620); } },
   { id: 'creakdoor', s: 's', rep: 1, ok: () => !!doorNear(d => d.open < .3), run: () => { const d = doorNear(d => d.open < .3); const p = dPos(d); setDoor(d, .35 + Math.random() * .3); d.slow = 1; const o = spatial(...p, { vol: 1, wet: .5 }); oscAt(o, 160 + Math.random() * 80, 2.4, .05, 'sawtooth', 0, 120, 6); } },
   { id: 'whisper', s: 's', rep: 1, ok: () => S.act === 2, run: () => { const b = behind(.6); const o = spatial(b.x, P.feet + 1.6, b.z, { vol: .7, wet: .2, ref: .5 }), fm = formant(o, 2400, 5200); for (let i = 0; i < 4; i++) noiseAt(fm, .3, 4000, .5, 'highpass', .35, i * .32); } },
   { id: 'dust', s: 's', rep: 1, ok: () => P.room && !P.room.vault, run: () => { const a = ahead(1.4); creak(1.1, .14, 0); debrisFall(a.x, P.feet + (P.room.y + P.room.h - P.feet) - .05, a.z); } },
@@ -4516,14 +4542,14 @@ const SCARES = [
   { id: 'bell', s: 's', rep: 0, ok: () => S.act === 2 && P.feet > 2, run: () => { const b = H.bell; const o = spatial(b.x, b.y, b.z, { vol: 1, wet: .7 }); for (let i = 0; i < 3; i++) oscAt(o, 1850, 1.4, .12, 'sine', i * .35, 1830); } },
   { id: 'clock', s: 's', rep: 0, ok: () => P.feet < 2 && P.feet > -1, run: () => { const c = H.clock; const o = spatial(c[0], 1.9, c[1], { vol: 1.1, wet: .8 }); for (let i = 0; i < 3; i++) { oscAt(o, 392, 2.5, .14, 'sine', i * 2.2, 390); oscAt(o, 784, 1.5, .05, 'sine', i * 2.2, 780); } } },
   { id: 'piano', s: 's', rep: 0, ok: () => P.feet < 2 && P.feet > -1 && P.room && P.room.id !== 'sit', run: () => { const o = spatial(2.9, 1.0, -7.05, { vol: 1, wet: .8 }); for (const [f, v] of [[110, .3], [220, .12], [330, .06], [440, .03]]) oscAt(o, f * 1.03, 3.5, v, 'triangle', 0, f * 1.02); } },
-  { id: 'rocker', s: 's', rep: 0, ok: () => P.feet > 3 && P.room && P.room.id !== 'corr2', run: () => { const r = H.rocker; for (let i = 0; i < 6; i++) setTimeout(() => { const o = spatial(r.x, FY + .4, r.z, { vol: .9, wet: .6 }); oscAt(o, 210 + (i % 2) * 30, .5, .04, 'sawtooth', 0, 180, 8); }, i * 900); } },
+  { id: 'rocker', s: 's', rep: 0, ok: () => P.feet > 3 && P.room && P.room.id !== 'corr2', run: () => { const r = H.rocker; for (let i = 0; i < 6; i++) later(() => { const o = spatial(r.x, FY + .4, r.z, { vol: .9, wet: .6 }); oscAt(o, 210 + (i % 2) * 30, .5, .04, 'sawtooth', 0, 180, 8); }, i * 900); } },
   { id: 'scratch', s: 's', rep: 1, ok: () => P.room && !P.room.stair, run: () => { const b = behind(1.5); const o = spatial(b.x, P.feet + 1, b.z, { vol: .8, wet: .3 }); for (let i = 0; i < 9; i++) noiseAt(o, .09, 3200 + Math.random() * 1500, 2, 'bandpass', .25, i * .14); } },
   { id: 'yourname', s: 's', rep: 0, ok: () => S.act === 2, run: () => { const b = behind(2.6); mimicSay('p_call', b.x, P.feet + 1.5, b.z, { you: 1 }); } },
   { id: 'laugh', s: 's', rep: 0, ok: () => S.act === 2, run: () => { const r = W.rooms[Math.floor(Math.random() * W.rooms.length)]; mimicLaugh((r.r[0] + r.r[1]) / 2, r.y + 1.4, (r.r[2] + r.r[3]) / 2); } },
   // medium
   { id: 'bang', s: 'm', rep: 0, ok: () => P.feet < 2, run: () => { sndSlam(P.x + rr(-3, 3), P.feet + 3.8, P.z + rr(-3, 3)); R.fear = Math.min(1, R.fear + .4); } },
   { id: 'dash', s: 'm', rep: 0, ok: () => S.act === 2 && !ENT.by.child.alive && P.torchOn && (P.room && (P.room.id === 'corr' || P.room.id === 'corr2')), run: () => { const C = ENT.by.child, w = crossWay(3.2, 9); if (!w) return; place(C, ...w.a, w.h); C.state = 'script'; C.run = w; goTo(C, ...w.b); w.t = 0; } },
-  { id: 'doorbreath', s: 'm', rep: 0, ok: () => !!doorNear(d => d.open < .1, 3), run: () => { const d = doorNear(d => d.open < .1, 3), p = dPos(d); const o = spatial(...p, { vol: 1, wet: .3 }); for (let i = 0; i < 3; i++) { const f = noiseAt(o, 1.2, 400, 3, 'bandpass', .4, i * 1.5); } setTimeout(() => { if (d.open < .1) { d.slam = 1; setDoor(d, .05); sndRattle(); } }, 4500); } },
+  { id: 'doorbreath', s: 'm', rep: 0, ok: () => !!doorNear(d => d.open < .1, 3), run: () => { const d = doorNear(d => d.open < .1, 3), p = dPos(d); const o = spatial(...p, { vol: 1, wet: .3 }); for (let i = 0; i < 3; i++) { const f = noiseAt(o, 1.2, 400, 3, 'bandpass', .4, i * 1.5); } later(() => { if (d.open < .1) { d.slam = 1; setDoor(d, .05); sndRattle(); } }, 4500); } },
   { id: 'slam', s: 'm', rep: 1, ok: () => !!doorNear(d => d.open > .5, 6), run: () => { const d = doorNear(d => d.open > .5, 6); d.slam = 1; setDoor(d, 0); sndSlam(...dPos(d)); R.fear = Math.min(1, R.fear + .5); } },
   { id: 'cross', s: 'm', rep: 0, ok: () => (P.room && (P.room.id === 'corr' || P.room.id === 'corr2')) && !ENT.by.taker.alive, run: () => { const T = ENT.by.taker, w = crossWay(5.5, 12); if (!w) return; place(T, ...w.a, w.h); T.state = 'off'; goTo(T, ...w.b); w.t = 0; T.script = (e, dt) => { w.t += dt; const end = follow(e, dt, 1.55); takerPose(e, dt); if (end || w.t > 12 || (w.t > 3 && !W.byId[w.from].g.visible && !onScreen(e.x, e.y + 1.4, e.z))) { hide(e); e.script = null; } }; sndTakerNear(T); } },
   { id: 'breath', s: 'm', rep: 0, ok: () => S.act === 2, run: () => { const b = behind(.5); P.shake = .4; const o = spatial(b.x, P.feet + 1.7, b.z, { vol: 1, wet: .15, ref: .4 }); const f = noiseAt(o, 1.8, 500, 3, 'bandpass', .6); f.frequency.linearRampToValueAtTime(260, tnow() + 1.6); R.fear = Math.min(1, R.fear + .4); } },
@@ -4534,16 +4560,16 @@ const SCARES = [
   { id: 'ceiling', s: 'b', rep: 0, ok: () => S.act === 2 && P.room && !P.room.vault && !ENT.by.taker.alive && !P.hidden, run: async () => { const T = ENT.by.taker, a = ahead(1.5); place(T, a.x, P.room.y + P.room.h + .15, a.z, P.yaw + Math.PI); T.state = 'off'; T.rig.root.rotation.x = Math.PI; T.rig.root.rotation.y = P.yaw;
       T.script = (e) => { e.rig.zero(); e.rig.set('armL', 0, 0, .25); e.rig.set('armR', 0, 0, -.25); e.rig.set('head', -.4, 0, .5); e.rig.root.rotation.z = Math.PI; e.rig.root.position.set(e.x, e.y, e.z); }; sndShriek(T, 1.1); scareFlash(.8); R.fear = 1; P.shake = 1; await wait(.9); T.rig.root.rotation.set(0, 0, 0); hide(T); T.script = null; } },
   { id: 'turn', s: 'b', rep: 0, ok: () => S.act === 2 && !ENT.by.taker.alive && !P.hidden, run: () => { DIR.turn = { yaw: P.yaw, t: R.t }; } },
-  { id: 'wardrobe', s: 'b', rep: 0, ok: () => S.act === 2 && [H.govWardrobe, H.masWardrobe].some(w => w && Math.hypot(w.x - P.x, w.z - P.z) < 2.4), run: async () => { const w = [H.govWardrobe, H.masWardrobe].find(w => w && Math.hypot(w.x - P.x, w.z - P.z) < 2.4); w.doors.forEach(d => d.pv.rotation.y = d.base + d.s * -1.6); sndSlam(w.x, w.y + 1, w.z); const C = ENT.by.child; place(C, w.inside[0], w.y, w.inside[1], Math.atan2(P.x - w.inside[0], P.z - w.inside[1])); C.state = 'script'; childPose(C); C.rig.set('armL', -1.3, 0, .3); C.rig.set('armR', -1.3, 0, -.3); syncRig(C); sndShriek(C, 1); scareFlash(.7); R.fear = 1; await wait(.7); vanish(C, 60); setTimeout(() => w.doors.forEach(d => d.pv.rotation.y = d.base + d.s * -.6), 400); } },
+  { id: 'wardrobe', s: 'b', rep: 0, ok: () => S.act === 2 && [H.govWardrobe, H.masWardrobe].some(w => w && Math.hypot(w.x - P.x, w.z - P.z) < 2.4), run: async () => { const w = [H.govWardrobe, H.masWardrobe].find(w => w && Math.hypot(w.x - P.x, w.z - P.z) < 2.4); w.doors.forEach(d => d.pv.rotation.y = d.base + d.s * -1.6); sndSlam(w.x, w.y + 1, w.z); const C = ENT.by.child; place(C, w.inside[0], w.y, w.inside[1], Math.atan2(P.x - w.inside[0], P.z - w.inside[1])); C.state = 'script'; childPose(C); C.rig.set('armL', -1.3, 0, .3); C.rig.set('armR', -1.3, 0, -.3); syncRig(C); sndShriek(C, 1); scareFlash(.7); R.fear = 1; await wait(.7); vanish(C, 60); later(() => w.doors.forEach(d => d.pv.rotation.y = d.base + d.s * -.6), 400); } },
 ];
 function dirTick(dt) {
-  if (!S.started || S.paused || S.cine || UI.modal || P.dying) return; DIR.t += dt;
+  if (!S.started || S.paused || inScene() || UI.modal || P.dying) return; DIR.t += dt;
   if (S.blackT > 0) { S.blackT -= dt; P.flick = 0; }
   if (S.flicker) { const f = S.flicker; f.t += dt; P.flick = f.t > f.d ? 1 : (Math.random() < .5 ? .05 : .7 + Math.random() * .3); if (f.t > f.d) S.flicker = null; }
   // the mirror: it's only there in the glass. Turn round and it isn't
   if (DIR.mirrorT) { const T = ENT.by.taker; if (Math.abs(angA(P.yaw, DIR.mirrorYaw)) > 1.2 || R.t - DIR.mirrorT > 6) { hide(T); T.script = null; DIR.mirrorT = 0; } }
   // the turn: wait for you to look behind you, and be there
-  if (DIR.turn) { const d = Math.abs(angA(P.yaw, DIR.turn.yaw)); if (d > 2.4) { const T = ENT.by.taker, a = ahead(1.1); place(T, a.x, P.feet, a.z, P.yaw); T.script = (e) => poseStand(e.rig, { tilt: .3 }); sndShriek(T, 1); scareFlash(.8); R.fear = 1; P.shake = 1; setTimeout(() => { hide(T); T.script = null; }, 800); DIR.turn = null; } else if (R.t - DIR.turn.t > 25) DIR.turn = null; }
+  if (DIR.turn) { const d = Math.abs(angA(P.yaw, DIR.turn.yaw)); if (d > 2.4) { const T = ENT.by.taker, a = ahead(1.1); place(T, a.x, P.feet, a.z, P.yaw); T.script = (e) => poseStand(e.rig, { tilt: .3 }); sndShriek(T, 1); scareFlash(.8); R.fear = 1; P.shake = 1; later(() => { hide(T); T.script = null; }, 800); DIR.turn = null; } else if (R.t - DIR.turn.t > 25) DIR.turn = null; }
   // Danny's own scare, once: he jumps out at you and laughs
   if (S.act === 1 && !DN.said.has('d_boo') && DN.e.alive && !DN.e.script && R.t - DIR.last.any > 40 && DIR.t > 200 && Math.random() < dt * .02) { const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), dx = DN.e.x - P.x, dz = DN.e.z - P.z, d = Math.hypot(dx, dz); if (d < 2.4 && (dx * fx + dz * fz) / d < -.5) { DIR.boo = true; } }
   if (DIR.boo) { const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), dx = DN.e.x - P.x, dz = DN.e.z - P.z, d = Math.hypot(dx, dz); if ((dx * fx + dz * fz) / d > .7 && d < 2.6) { DIR.boo = false; vo('d_boo'); P.shake = .8; DIR.last.any = R.t; } }
@@ -4566,9 +4592,9 @@ let LAST = 0; const FPS = { t: 0, n: 0 };
 function frame(now) {
   requestAnimationFrame(frame); if (R.resizeDue) { R.resizeDue = false; resize(); } const dt = Math.min(.05, (now - LAST) / 1000 || .016); LAST = now;
   const live = S.started && !S.paused;
-  if (live) {
+  if (live) { R.t += dt;   // the clock the house runs on: it stops for footage, papers, the phone and the pause (R.vt is the one the rain and the candles use)
     if (!P.hidden && !P.dying) updatePlayer(dt); else if (P.hidden) hideTick(dt);
-    pullTick(dt); interactTick(dt); battTick(dt); gunTick(dt); entTick(dt); dannyTick(dt); takenTick(dt); storyTick(dt); dirTick(dt); escapeTick(); fallTick(dt); bloodTick(dt);
+    pullTick(dt); interactTick(dt); if (!inScene()) battTick(dt); gunTick(dt); entTick(dt); dannyTick(dt); takenTick(dt); storyTick(dt); dirTick(dt); escapeTick(); fallTick(dt); bloodTick(dt);
     if (P.grabbed) setPrompt({ label: 'Pull free!', act: struggle });
   } else if (!S.started) { P.yaw = Math.sin(now / 9000) * .3 + .15; P.pitch = .08; camPose(dt); }
   if (TP.on) tapeTick(dt);
@@ -4581,11 +4607,11 @@ function frame(now) {
     const el = document.getElementById('fps'); if (el && !el.hidden) el.textContent = Math.round(1000 / ms) + ' fps · ' + R.W + '×' + R.H; FPS.t = FPS.n = 0; }
 }
 // little things that move by themselves: chandeliers swaying on their chains
-function animTick(dt) { for (const a of W.anim) if (a.kind === 'sway' && a.o.parent && a.o.parent.visible) { a.o.rotation.z = Math.sin(R.t * .7 + a.ph) * a.amp; a.o.rotation.x = Math.sin(R.t * .53 + a.ph * 2) * a.amp * .7; }
-  if (AGE_U.time) AGE_U.time.value = R.t; if (W.flashU) W.flashU.value = R.flash;
+function animTick(dt) { for (const a of W.anim) if (a.kind === 'sway' && a.o.parent && a.o.parent.visible) { a.o.rotation.z = Math.sin(R.vt * .7 + a.ph) * a.amp; a.o.rotation.x = Math.sin(R.vt * .53 + a.ph * 2) * a.amp * .7; }
+  if (AGE_U.time) AGE_U.time.value = R.vt; if (W.flashU) W.flashU.value = R.flash;
   if (!R.flames && R.candles) { const tx = (() => { const c = cv(64, 128), g = c.getContext('2d'), r = g.createRadialGradient(32, 80, 2, 32, 70, 46); r.addColorStop(0, 'rgba(255,250,220,1)'); r.addColorStop(.25, 'rgba(255,190,90,.8)'); r.addColorStop(1, 'rgba(255,120,30,0)'); g.fillStyle = r; g.beginPath(); g.ellipse(32, 72, 22, 50, 0, 0, 7); g.fill(); return new THREE.CanvasTexture(c); })();
     R.flames = R.candles.map(c => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: 0xffd8a0 })); s.scale.set(.04, .08, 1); s.position.set(c.x, c.y + .02, c.z); W.byId[c.room].g.add(s); return { s, c }; }); }
-  if (R.flames) for (const f of R.flames) { f.s.visible = f.c.on; if (f.c.on) { const k = 1 + Math.sin(R.t * 17 + f.c.x * 9) * .12 + (Math.random() - .5) * .1; f.s.scale.set(.035 * k, .075 * k, 1); f.s.position.x = f.c.x + Math.sin(R.t * 7 + f.c.z) * .003; } } }
+  if (R.flames) for (const f of R.flames) { f.s.visible = f.c.on; if (f.c.on) { const k = 1 + Math.sin(R.vt * 17 + f.c.x * 9) * .12 + (Math.random() - .5) * .1; f.s.scale.set(.035 * k, .075 * k, 1); f.s.position.x = f.c.x + Math.sin(R.vt * 7 + f.c.z) * .003; } } }
 function titleMenu() { const m = document.getElementById('tMenu'); m.hidden = false; document.getElementById('msg').textContent = ''; let has = false; try { has = !!localStorage.getItem('wrenmoor.save'); } catch (e) { } document.getElementById('bCont').disabled = !has;
   try { const e = JSON.parse(localStorage.getItem('wrenmoor.endings') || '[]'); document.getElementById('msg').textContent = e.length ? 'Endings found: ' + e.length + ' of 3' : ''; } catch (e) { } }
 function startPlay(fn) { if (!S.castReady) { document.getElementById('msg').textContent = 'One moment…'; setTimeout(() => startPlay(fn), 200); return; } audioInit(); voLoad(); if (AU.master) AU.master.gain.value = SET.vol; AU.mute = false; for (const k of ['rain', 'rainLo', 'wind']) if (AU[k]) AU[k].g.gain.cancelScheduledValues(0); document.getElementById('title').hidden = true; fn(); }

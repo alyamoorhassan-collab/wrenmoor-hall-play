@@ -17,6 +17,7 @@
 :root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-family:Inter,system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;overscroll-behavior:none}
+select,input,textarea{font-size:16px}
 canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit}
@@ -2181,10 +2182,15 @@ function initRender(canvas) {
       gl_FragColor = vec4(c, 1.);
     }`, { tScene: { value: null }, tVol: { value: null }, tBloom: { value: null }, tLum: { value: null }, tNoise: { value: R.noise }, time: { value: 0 }, fear: { value: 0 }, flash: { value: 0 }, expMax: { value: 5 }, gopro: { value: 0 }, res: { value: new THREE.Vector2() } });
   R.ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  // and it is measured again whenever it changes, for whatever reason
+  const again = () => { const [w, h] = screenSize(); if (w !== R.cw || h !== R.ch) R.resizeDue = true; }; if (window.ResizeObserver) new ResizeObserver(again).observe(canvas); if (window.visualViewport) visualViewport.addEventListener('resize', again); addEventListener('orientationchange', () => setTimeout(again, 400));
 }
+// The size of the canvas as the page lays it out, not of the window: a phone gives a smaller window while the page is zoomed in, and a picture
+// made to that size stays too small once it is zoomed out again. The canvas itself always fills the screen, whatever size it is drawn at
+function screenSize() { const c = R.r.domElement; return [c.clientWidth || document.documentElement.clientWidth || innerWidth, c.clientHeight || document.documentElement.clientHeight || innerHeight]; }
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2) * R.scale, w = innerWidth, h = innerHeight;
-  R.r.setPixelRatio(dpr); R.r.setSize(w, h); const sz = R.r.getDrawingBufferSize(new THREE.Vector2()), W2 = sz.x, H2 = sz.y;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2) * R.scale, [w, h] = screenSize(); R.cw = w; R.ch = h;
+  R.r.setPixelRatio(dpr); R.r.setSize(w, h, false); const sz = R.r.getDrawingBufferSize(new THREE.Vector2()), W2 = sz.x, H2 = sz.y;
   R.W = W2; R.H = H2; R.cam.aspect = w / h; R.cam.updateProjectionMatrix();
   R.main.setSize(W2, H2); const vw = Math.ceil(W2 / 2), vh = Math.ceil(H2 / 2); for (const t of [R.vol, R.volB, R.volH, R.volH2]) t.setSize(vw, vh);
   const bw = Math.ceil(W2 / 4), bh = Math.ceil(H2 / 4); R.bA.setSize(bw, bh); R.bB.setSize(bw, bh);
@@ -3231,7 +3237,7 @@ function bloodYou(n) { bloodInit(); for (let i = 0; i < 7 + n * 4; i++) { const 
 // thrown across your eyes from the edges in: the same shapes as on the walls, seen close and out of focus at the rim
 function bloodStamp(k) { const C = BL.st || (BL.st = {}); if (C[k]) return C[k]; const im = BL.tex[k].map.image, S = im.width, c = cv(S, S), g = c.getContext('2d'), d = g.createImageData(S, S), nm = BL.tex[k].normalMap.image.data; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const a = ((S - 1 - y) * S + x) * 4, b = (y * S + x) * 4, sh = clamp((nm[a] - 127) * -.004 + (nm[a + 1] - 127) * .006, -.2, .55), gl = sh > .3 ? (sh - .3) * 300 : 0; d.data[b] = Math.min(255, im.data[a] * (.62 + sh * .8) + gl * .6); d.data[b + 1] = im.data[a + 1] * .35 + gl * .3; d.data[b + 2] = im.data[a + 2] * .35 + gl * .28; d.data[b + 3] = im.data[a + 3]; } g.putImageData(d, 0, 0); return (C[k] = c); }
 function bloodScreen() {
-  const c = document.getElementById('gore'); if (!c || !BL.tex) return; const W0 = c.width = Math.min(1100, Math.round(innerWidth * Math.min(2, devicePixelRatio || 1))), H0 = c.height = Math.round(W0 * innerHeight / innerWidth), g = c.getContext('2d'), u = Math.min(W0, H0), R1 = (a, b) => a + Math.random() * (b - a); g.clearRect(0, 0, W0, H0);
+  const c = document.getElementById('gore'); if (!c || !BL.tex) return; const W0 = c.width = Math.min(1100, Math.round(R.cw * Math.min(2, devicePixelRatio || 1))), H0 = c.height = Math.round(W0 * R.ch / R.cw), g = c.getContext('2d'), u = Math.min(W0, H0), R1 = (a, b) => a + Math.random() * (b - a); g.clearRect(0, 0, W0, H0);
   const put = (k, x, y, s, a, al = 1, h = s) => { g.save(); g.translate(x, y); g.rotate(a); g.globalAlpha = al; g.drawImage(bloodStamp(k), -s / 2, -h / 2, s, h); g.restore(); };
   const n = 3 + Math.floor(Math.random() * 2), a0 = Math.random() * 6.283; for (let i = 0; i < n; i++) { const a = a0 + i * 6.283 / n + R1(-.45, .45), ex = W0 / 2 + Math.cos(a) * W0 * .58, ey = H0 / 2 + Math.sin(a) * H0 * .57, S = u * R1(.6, 1.05), inn = Math.atan2(H0 / 2 - ey, W0 / 2 - ex); put(Math.random() < .5 ? 'fan0' : 'fan1', ex + Math.cos(inn) * S * .26, ey + Math.sin(inn) * S * .26, S, inn + Math.PI / 2, .96); put(Math.random() < .5 ? 'blot0' : 'blot1', ex, ey, S * R1(.5, .85), R1(0, 6), .96); if (ey < H0 * .5) put('run', ex, Math.max(0, ey) + S * .2, S * .5, 0, .9, S * .55); }
   for (let i = 0; i < 9; i++) { const a = R1(0, 6.283), q = R1(.36, .56); put('blot1', W0 / 2 + Math.cos(a) * W0 * q, H0 / 2 + Math.sin(a) * H0 * q, u * R1(.05, .16), R1(0, 6), .85); }
@@ -3268,7 +3274,7 @@ function initInput(cv) {
   document.addEventListener('pointerlockchange', () => { IN.locked = document.pointerLockElement === cv; });
   addEventListener('mousemove', e => { if (IN.locked) look(e.movementX, e.movementY, .0022); });
   const tStart = e => { for (const t of e.changedTouches) {
-      if (t.clientX < innerWidth * .45 && !IN.joy) { IN.joy = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0 }; joyEl.style.left = t.clientX + 'px'; joyEl.style.top = t.clientY + 'px'; joyEl.hidden = false; knob.style.transform = 'translate(-50%,-50%)'; }
+      if (t.clientX < (R.cw || innerWidth) * .45 && !IN.joy) { IN.joy = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0 }; joyEl.style.left = t.clientX + 'px'; joyEl.style.top = t.clientY + 'px'; joyEl.hidden = false; knob.style.transform = 'translate(-50%,-50%)'; }
       else if (!IN.look) IN.look = { id: t.identifier, x: t.clientX, y: t.clientY }; } e.preventDefault(); };
   const tMove = e => { for (const t of e.changedTouches) {
       if (IN.joy && t.identifier === IN.joy.id) { let dx = t.clientX - IN.joy.ox, dy = t.clientY - IN.joy.oy; const d = Math.hypot(dx, dy), m = 56; if (d > m) { dx *= m / d; dy *= m / d; } IN.joy.x = dx / m; IN.joy.y = dy / m; knob.style.transform = `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`; }
@@ -4383,7 +4389,7 @@ function perfTick(ms, cpu) {
   const p = PERF, I = R.r.info, s = [I.programs.length, I.memory.textures, I.memory.geometries]; p.t += ms; p.n++; p.max = Math.max(p.max, ms); p.cpu += cpu;
   if (ms > 110 && p.prev && S.started && !document.hidden && R.frame > 90) { const a = s[0] - p.prev[0], b = s[1] - p.prev[1], c = s[2] - p.prev[2]; p.spike = { ms: Math.round(ms), t: performance.now(), why: a > 0 || b > 1 || c > 25 ? 'loading ' + (P.room && P.room.nm || 'something new') : cpu > ms * .6 ? 'the phone was thinking' : 'the picture took too long', where: P.room ? P.room.nm : '' }; }
   p.prev = s; if (p.t < 500) return; const av = p.t / p.n, c = p.cpu / p.n; p.ms = av; p.fps = 1000 / av; const el = $('fps');
-  if (SET.fps && el) { el.hidden = false; const slow = av > 22 ? (c > av * .55 ? 'the phone\'s processor' : 'drawing the picture') : '', sp = p.spike && performance.now() - p.spike.t < 20000 ? p.spike : null; el.innerHTML = `<b class="${p.fps > 50 ? 'g' : p.fps > 28 ? 'y' : 'r'}">${Math.round(p.fps)} FPS</b> · slowest frame ${Math.round(p.max)} ms<br>picture ${Math.round(R.scale * 100)}% · ${P.room && S.started ? P.room.nm || 'cellar' : 'title'}${slow ? '<br>held back by ' + slow : ''}${sp ? `<br>last freeze ${(sp.ms / 1000).toFixed(1)} s: ${sp.why}` : ''}`; } else if (el && !el.hidden && !SET.fps) el.hidden = true;
+  if (SET.fps && el) { el.hidden = false; const slow = av > 22 ? (c > av * .55 ? 'the phone\'s processor' : 'drawing the picture') : '', sp = p.spike && performance.now() - p.spike.t < 20000 ? p.spike : null; el.innerHTML = `<b class="${p.fps > 50 ? 'g' : p.fps > 28 ? 'y' : 'r'}">${Math.round(p.fps)} FPS</b> · slowest frame ${Math.round(p.max)} ms<br>picture ${Math.round(R.scale * 100)}% · ${CAR.on ? 'the car' : P.room && S.started ? P.room.nm || 'cellar' : 'title'}${slow ? '<br>held back by ' + slow : ''}${sp ? `<br>last freeze ${(sp.ms / 1000).toFixed(1)} s: ${sp.why}` : ''}`; } else if (el && !el.hidden && !SET.fps) el.hidden = true;
   p.t = p.n = p.max = p.cpu = 0;
 }
 
@@ -5493,7 +5499,7 @@ function boot() {
       wallPatch({ room: 'oss', face: 's', z: -6.6, x: -6.5, w: 2.4, h: 2.0, y0: .1 }).moan = 1; wallPatch({ room: 'tun', face: 's', z: -13.2, x: 10.8, w: 2.6, h: 1.9, y0: .1 }).moan = 1; wallPatch({ room: 'tun', face: 'n', z: -16, x: 14.6, w: 2.6, h: 1.9, y0: .1 }); },
     () => { const T = makeEnt('taker', 'taker', { top: 2.45, r: .32, need: 4, koTime: 30 }); T.breath = dt => takerBreath(T, dt); },
     () => { },
-    () => { bloodInit(); dannyInit(); makeGunModel(); R.scene.add(R.cam); initInput(cv); uiInit(); resize(); addEventListener('resize', resize); applyQuality();
+    () => { bloodInit(); dannyInit(); makeGunModel(); R.scene.add(R.cam); for (const g of ['gesturestart', 'gesturechange']) document.addEventListener(g, e => e.preventDefault(), { passive: false }); initInput(cv); uiInit(); resize(); addEventListener('resize', resize); applyQuality();
       const gs = H.inter.find(s => s.kind === 'guns'); gs.use = useGuns; gs.useLabel = 'Open the locker'; LURES.oss = ['L3', 'm4', -6.5, CY, -7.6];
       const st = H.inter.find(s => s.kind === 'start'); Object.assign(P, { x: st.x, z: st.z, feet: 0, yaw: .15 }); if (/[?&]fps/.test(location.search)) SET.fps = true; }];
   const step = () => {
